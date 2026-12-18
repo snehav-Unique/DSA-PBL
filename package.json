@@ -1,0 +1,11 @@
+{
+  "name": "block-routes",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Voxel pathfinding adventure with BFS and Dijkstra",
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check dist/app.mjs && node --check dist/view.mjs && node --check dist/engine.mjs"
+  }
+}
