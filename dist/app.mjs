@@ -1,6 +1,7 @@
-import {LEVELS,HEAP_LEVEL,TERRAINS,makeMap,makePracticeMap,neighbors,passable,solve,createRun,movePlayer,extraForMove,buyHint,score,HINTS} from './engine.mjs';
+import {LEVELS,HEAP_LEVEL,TERRAINS,makeMap,makePracticeMap,neighbors,passable,solve,solverBoard,createRun,movePlayer,extraForMove,buyHint,score,HINTS} from './engine.mjs';
 import {draw,pick,searchState} from './view.mjs';
 import {drawVoxel,pickVoxel} from './voxel.mjs';
+import {API_VERSION,unpackResult} from './c-solver.mjs';
 import {lessonFrames} from './lesson.mjs';
 const $=id=>document.getElementById(id), $$=sel=>[...document.querySelectorAll(sel)];
 const board=$('board'), modes=$$('[data-mode]'), algos=$$('[data-algo]'), hintBtns=$$('[data-hint]');
@@ -11,9 +12,11 @@ function save(){try{localStorage.setItem(storageKey,JSON.stringify(saved));}catc
 function element(tag,t,cls){const e=document.createElement(tag);if(t!=null)e.textContent=t;if(cls)e.className=cls;return e;}
 const practiceBoards=new Map([[6,'6 × 6 · Scout'],[8,'8 × 8 · Explorer'],[10,'10 × 10 · Pathfinder']]);
 const fmt=x=>Number.isFinite(x)?String(x):'—', coord=u=>'('+ (Math.floor(u/map.n)+1) +', '+ (u%map.n+1) +')';
-let mode='adventure', voxelReplay=false, detailed=false, algorithm='bfs', level=LEVELS[0], map, run, results={}, times=null, brush='grass', hint=[], notice='', coach='', painting=false,guided=!saved.tutorialDone;
+let mode='adventure', voxelReplay=false, detailed=false, algorithm='bfs', level=LEVELS[0], map, run, results={}, brush='grass', hint=[], notice='', coach='', painting=false,guided=!saved.tutorialDone;
 const guidedRun=()=>mode==='adventure'&&guided;
 let i=1, duelI=Infinity, timer=0, frame=0, generation=0,sound=false,audio=null,predictionKey='',predictionUsed=new Set();
+let backendSource='C engine · connecting to backend', requestController;
+let guideCache={};
 let yaw=.427, cameraDrag, ignoreBoardClick=false;
 const tempo=()=>mode==='learn'&&!detailed?Math.max(900,2550-Number($('speed').value)*170):Math.max(55,800-Number($('speed').value)*71);
 const zoom=()=>Number($('zoom').value)/100;
@@ -53,8 +56,40 @@ function loadMap(resetCustom=false){
  applyMap();
 }
 function applyMap(){
- results={bfs:solve(map,'bfs'),dij:solve(map,'dij')};for(const r of Object.values(results))r.lesson=lessonFrames(r.events);times=null;resetRun();i=Math.min(1,results[algorithm].events.length);
- duelI=Infinity;displayMap();updateOptions();render();
+ const ticket=generation;
+ results={bfs:solve(map,'bfs'),dij:solve(map,'dij')};
+ for(const r of Object.values(results))r.lesson=lessonFrames(r.events);
+ guideCache={};resetRun();i=Math.min(1,results[algorithm].events.length);
+ duelI=Infinity;displayMap();updateOptions();
+ requestController?.abort();
+ const controller=new AbortController();requestController=controller;
+ backendSource='C engine · connecting to backend';render();
+ void fetchSolutions(ticket,solverBoard(map),controller);
+}
+async function fetchSolutions(ticket,board,controller){
+ const timeout=setTimeout(()=>controller.abort(),4000);
+ try{
+  const reply=await fetch('/api/solve',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(board),signal:controller.signal});
+  if(!reply.ok)throw Error('Solver unavailable.');
+  const data=await reply.json();
+  if(data.engine!=='c-wasm'||data.version!==API_VERSION)throw Error('Unexpected solver version.');
+  if(ticket!==generation||controller!==requestController)return;
+  const next={bfs:unpackResult(data.bfs),dij:unpackResult(data.dij)};
+  for(const r of Object.values(next))r.lesson=lessonFrames(r.events);
+  results=next;i=Math.min(i,results[algorithm].events.length);
+  backendSource='Solved on server · C / WebAssembly';
+ }catch{
+  if(ticket!==generation||controller!==requestController)return;
+  backendSource='Solved on this device · C / WebAssembly';
+ }finally{clearTimeout(timeout);}
+ $('engine-source').textContent=backendSource;
+ if(mode==='compare'){$('metrics').dataset.state='';renderDuel();}
+ else if(mode==='learn'){drawMain();renderLab();}
+}
+function guidedTile(){
+ if(guideCache.u!==run.u)guideCache={u:run.u,tile:solve(map,'bfs',{trace:false,start:run.u}).route[1]};
+ return guideCache.tile;
 }
 function resetRun(){run=createRun(map);hint=[];notice='';coach='';predictionUsed=new Set();clearPrediction();}
 function clearPrediction(){predictionKey='';$('prediction').replaceChildren();}
@@ -69,6 +104,7 @@ function switchMode(next){
 }
 function setLevel(id){level=levelList.find(l=>l.id===id)??LEVELS[0];algorithm=level.goal;painting=false;loadMap();}
 function render(){
+ $('engine-source').textContent=backendSource;
  updateOptions();
  for(const b of modes)b.setAttribute('aria-pressed', b.dataset.mode===mode);
  $('view').hidden=mode==='compare';$('compare').hidden=mode!=='compare';
@@ -95,7 +131,7 @@ function drawMain(walk){
  if(mode==='adventure'&&!painting){
   drawVoxel(board,map,run,{hint,zoom:zoom(),walk,yaw,
    targets:!run.won&&(guided||run.trail.length===1)?neighbors(map.n,run.u).filter(u=>passable(map,u)):[],
-   guidedTile:guidedRun()&&!run.won?solve(map,'bfs',{trace:false,start:run.u}).route[1]:undefined});
+   guidedTile:guidedRun()&&!run.won?guidedTile():undefined});
  }else if(mode==='learn'&&voxelReplay&&!painting&&level.id!=='custom'){
   drawVoxel(board,map,null,{zoom:zoom(),yaw,trace:searchState(results[algorithm].events,i)});
  }else draw(board,map,{trace:mode==='learn'&&!painting?searchState(results[algorithm].events,i):null,zoom:zoom(),edit:painting});
@@ -238,14 +274,6 @@ function challenge(){
   };row.append(b);
  }
 }
-function measure(){
- if(times)return times;
- times=Object.fromEntries(['bfs','dij'].map(m=>{
-  for(let j=0;j<3;j++)solve(map,m,{trace:false});
-  const batch=16;const samples=Array.from({length:15},()=>{const a=performance.now();for(let j=0;j<batch;j++)solve(map,m,{trace:false});return (performance.now()-a)/batch;}).sort((a,b)=>a-b);
-  return [m,samples[7]];
- }));return times;
-}
 function renderDuel(){
  const cap=Math.max(results.bfs.events.length,results.dij.events.length);
  for(const m of ['bfs','dij']){
@@ -258,7 +286,7 @@ function renderDuel(){
 function renderMetrics(){
  if($('metrics').dataset.state===generation+':'+run.trail.length+':'+run.spent+':'+run.earned)return;
  $('metrics').dataset.state=generation+':'+run.trail.length+':'+run.spent+':'+run.earned;
- const a=results.bfs,b=results.dij,t=measure(),verts=map.tiles.reduce((list,_,u)=>{if(passable(map,u))list.push(u);return list;},[]),edgeCount=verts.reduce((n,u)=>n+neighbors(map.n,u).filter(v=>passable(map,v)).length,0);
+ const a=results.bfs,b=results.dij,verts=map.tiles.reduce((list,_,u)=>{if(passable(map,u))list.push(u);return list;},[]),edgeCount=verts.reduce((n,u)=>n+neighbors(map.n,u).filter(v=>passable(map,v)).length,0);
  const table=element('table'),head=table.createTHead().insertRow();
  for(const title of ['Metric','BFS','Dijkstra',...(run.won?['Your run']:[])])head.append(element('th',title));
  const body=table.createTBody();
@@ -270,7 +298,6 @@ function renderMetrics(){
   ['Dequeues / extract-min',a.stats.pop,b.stats.pop],
   ['Decrease-key',null,b.stats.decrease],
   ['Peak frontier size',a.stats.peak,b.stats.peak],
-  ['Median compute time',t.bfs.toFixed(3)+' ms',t.dij.toFixed(3)+' ms'],
  ];
  for(const [label,x,y,p,highlight] of rows){const tr=body.insertRow();const th=element('th',label);th.scope='row';tr.append(th);
   for(const [j,v] of (run.won?[x,y,p]:[x,y]).entries())tr.append(element('td',typeof v==='string'?v:fmt(v),highlight&&((j===0&&x<y)||(j===1&&y<x))?'winner':''));

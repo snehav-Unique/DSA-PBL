@@ -1,20 +1,18 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {LEVELS,makeMap,neighbors,passable,moveCost,solve,Queue,MinHeap,createRun,movePlayer,buyHint,score} from '../dist/engine.mjs';
+import {LEVELS,makeMap,neighbors,passable,moveCost,solve,createRun,movePlayer,buyHint,score} from '../dist/engine.mjs';
 import {searchState,geometry,pick} from '../dist/view.mjs';
 
-test('queue is FIFO through compaction and empty pops',()=>{
- const q=new Queue();
- for(let i=0;i<300;i++)q.push(i);
- for(let i=0;i<250;i++)assert.equal(q.pop(),i);
- assert.deepEqual(q.snapshot(),Array.from({length:50},(_,i)=>250+i));
- for(let i=250;i<300;i++)assert.equal(q.pop(),i);
- assert.equal(q.pop(),undefined);
+test('C FIFO expands east before south at equal depth',()=>{
+ const r=solve(makeMap(4,'grassland'),'bfs');
+ assert.deepEqual(r.events.filter(e=>e.type==='pop').slice(0,6).map(e=>[e.u,e.d]),
+  [[0,0],[1,1],[4,1],[2,2],[5,2],[8,2]]);
 });
-test('indexed heap reorders decreased keys and preserves stable ties',()=>{
- const h=new MinHeap();[9,5,4,8,4].forEach((d,u)=>h.push({d,u,seq:u}));h.decrease(0,2);
- assert.deepEqual(Array.from({length:5},()=>h.pop().u),[0,2,4,1,3]);
- assert.equal(h.size,0);assert.equal(h.positions.size,0);
+test('C indexed min-heap preserves first-in order for equal keys',()=>{
+ const m=makeMap(4,'grassland');
+ m.edges={'0>1':2,'0>4':2};
+ const r=solve(m,'dij');
+ assert.deepEqual(r.events.filter(e=>e.type==='pop').slice(0,3).map(e=>[e.u,e.d]),[[0,0],[1,2],[4,2]]);
 });
 test('Muddy Shortcut has 4 moves / 16 energy vs 6 moves / 6 energy',()=>{
  const m=makeMap(8,'muddy'),a=solve(m,'bfs'),b=solve(m,'dij');

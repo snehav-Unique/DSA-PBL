@@ -1,3 +1,5 @@
+import {runCore,unpackResult} from './c-solver.mjs';
+
 // The graph is implicit: a tile is a vertex and valid cardinal moves are edges.
 export const TERRAINS = {
   grass:{name:'Grass',cost:1,color:'#75a849'}, stone:{name:'Stone',cost:2,color:'#879495'},
@@ -64,59 +66,18 @@ export function makePracticeMap(n,id){
 export function moveCost(map,u,v){return map.edges?.[u+'>'+v]??TERRAINS[map.tiles[v]]?.cost??null;}
 export const passable=(map,u)=>TERRAINS[map.tiles[u]]?.cost!=null;
 
-export class Queue{
- #items=[];#head=0;
- push(e){this.#items.push(e);}
- pop(){if(!this.size)return;const e=this.#items[this.#head++];if(this.#head>64&&this.#head*2>=this.#items.length){this.#items=this.#items.slice(this.#head);this.#head=0;}return e;}
- get size(){return this.#items.length-this.#head;}
- snapshot(){return this.#items.slice(this.#head);}
-}
-export class MinHeap{
- a=[]; positions=new Map();
- less(x,y){return x.d<y.d||(x.d===y.d&&x.seq<y.seq);}
- swap(i,j){const a=this.a;[a[i],a[j]]=[a[j],a[i]];this.positions.set(a[i].u,i);this.positions.set(a[j].u,j);}
- up(i){while(i>0){const p=(i-1)>>1;if(!this.less(this.a[i],this.a[p]))break;this.swap(i,p);i=p;}}
- push(e){if(this.positions.has(e.u))throw Error('Tile already in heap');const i=this.a.length;this.a.push(e);this.positions.set(e.u,i);this.up(i);}
- decrease(u,d){const i=this.positions.get(u);if(i==null||d>=this.a[i].d)throw Error('Invalid decrease-key');this.a[i]={...this.a[i],d};this.up(i);}
- pop(){if(!this.size)return;const root=this.a[0],last=this.a.pop();this.positions.delete(root.u);
-  if(this.size){this.a[0]=last;this.positions.set(last.u,0);let i=0;while(i*2+1<this.size){let j=i*2+1;if(j+1<this.size&&this.less(this.a[j+1],this.a[j]))j++;if(!this.less(this.a[j],this.a[i]))break;this.swap(i,j);i=j;}}
-  return root;
+// Build the numeric board once per call; the C core owns traversal and cost.
+export function solverBoard(map,start=map.start,goal=map.goal){
+ const n=map.n,open=map.tiles.map((_,u)=>Number(passable(map,u))),edges=Array(n*n*4).fill(0);
+ for(let u=0;u<open.length;u++){
+  if(!open[u])continue;
+  const cs=[u%n<n-1?u+1:-1,u+n<n*n?u+n:-1,u%n>0?u-1:-1,u>=n?u-n:-1];
+  for(let i=0;i<4;i++)if(open[cs[i]])edges[4*u+i]=moveCost(map,u,cs[i]);
  }
- get size(){return this.a.length;}
- snapshot(){return this.a.slice();}
-}
-export function reconstruct(parent,start,goal){
- const stack=[];for(let u=goal;u!==-1;u=parent[u]){stack.push(u);if(u===start)break;}if(stack.at(-1)!==start)return [];
- const route=[];while(stack.length)route.push(stack.pop());return route;
+ return {n,start,goal,open,edges};
 }
 export function solve(map,mode,{trace=true,start=map.start,goal=map.goal}={}){
- const bfs=mode==='bfs',front=bfs?new Queue():new MinHeap(),size=map.n**2;
- const dist=Array(size).fill(Infinity),parent=new Int32Array(size).fill(-1),settled=new Set(), events=[];
- const stats={processed:0,push:0,pop:0,decrease:0,peak:0};
- let seq=0,lastFront=[];const emit=(type,fields={},changed=false)=>{
-  if(!trace)return;if(changed)lastFront=front.snapshot();
-  events.push({type,...fields,front:lastFront});
- };
- function push(u,d){front.push({u,d,seq:seq++});stats.push++;stats.peak=Math.max(stats.peak,front.size);}
- let route=[];
- if(passable(map,start)&&passable(map,goal)){
-  dist[start]=0;push(start,0);emit('init',{u:start,d:0},true);
-  while(front.size){
-   const {u,d}=front.pop();stats.pop++;stats.processed++;settled.add(u);emit('pop',{u,d},true);
-   if(u===goal){route=reconstruct(parent,start,goal);break;}
-   for(const v of neighbors(map.n,u)){
-    if(!passable(map,v)||settled.has(v))continue;
-    const weight=bfs?1:moveCost(map,u,v),old=dist[v],now=d+weight;
-    if(now>=old){emit('skip',{u,d,v,old,now,weight});continue;}
-    dist[v]=now;parent[v]=u;
-    if(Number.isFinite(old)){front.decrease(v,now);stats.decrease++;emit('decrease',{u,d,v,old,now,weight},true);}
-    else{push(v,now);emit('push',{u,d,v,old,now,weight},true);}
-   }
-  }
- }
- emit('finish',{u:route.length?goal:null,route});
- return {events,stats,route,hops:route.length?route.length-1:Infinity,
-  cost:route.length?route.slice(1).reduce((sum,v,i)=>sum+moveCost(map,route[i],v),0):Infinity};
+ return unpackResult(runCore(solverBoard(map,start,goal),mode,trace));
 }
 // Compare this move plus the best remaining route to the best route before moving.
 export function extraForMove(map,mode,from,to){
