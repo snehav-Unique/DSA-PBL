@@ -1,5 +1,6 @@
 import {LEVELS,HEAP_LEVEL,TERRAINS,makeMap,makePracticeMap,neighbors,passable,solve,createRun,movePlayer,extraForMove,buyHint,score,HINTS} from './engine.mjs';
-import {draw,geometry,pick,searchState} from './view.mjs';
+import {draw,pick,searchState} from './view.mjs';
+import {drawVoxel,pickVoxel} from './voxel.mjs';
 const $=id=>document.getElementById(id), $$=sel=>[...document.querySelectorAll(sel)];
 const board=$('board'), modes=$$('[data-mode]'), algos=$$('[data-algo]'), hintBtns=$$('[data-hint]');
 const levelList=[...LEVELS,HEAP_LEVEL], practiceLevels=new Set(['grassland','maze','muddy']), storageKey='block-routes-v2';
@@ -84,19 +85,23 @@ function render(){
  drawMain();
  if(mode==='adventure')renderAdventure();else renderLab();
 }
-function drawMain(ghost){
- draw(board,map,{trace:mode==='learn'?searchState(results[algorithm].events,i):null,
-  run:mode==='adventure'?run:null,hint:mode==='adventure'?hint:[],zoom:zoom(),ghost,
-  edit:painting,targets:mode==='adventure'&&!painting&&!run.won&&(guided||run.trail.length===1)?neighbors(map.n,run.u).filter(u=>passable(map,u)):[],
-  guidedTile:guidedRun()&&!run.won?solve(map,'bfs',{trace:false,start:run.u}).route[1]:undefined});
+function drawMain(walk){
+ if(mode==='adventure'&&!painting){
+  drawVoxel(board,map,run,{hint,zoom:zoom(),walk,
+   targets:!run.won&&(guided||run.trail.length===1)?neighbors(map.n,run.u).filter(u=>passable(map,u)):[],
+   guidedTile:guidedRun()&&!run.won?solve(map,'bfs',{trace:false,start:run.u}).route[1]:undefined});
+ }else draw(board,map,{trace:mode==='learn'&&!painting?searchState(results[algorithm].events,i):null,zoom:zoom(),edit:painting});
 }
 function animateMove(old){
  cancelAnimationFrame(frame);
  if(matchMedia('(prefers-reduced-motion: reduce)').matches){drawMain();return;}
- const started=performance.now(),g=generation,from=geometry(board,map.n,zoom()).xy(old),to=geometry(board,map.n,zoom()).xy(run.u);
- const animate=now=>{if(g!==generation||mode!=='adventure')return;const p=Math.min(1,(now-started)/145);
- drawMain([from[0]+(to[0]-from[0])*p,from[1]+(to[1]-from[1])*p-Math.sin(Math.PI*p)*5]);
- if(p<1)frame=requestAnimationFrame(animate);else frame=0;};frame=requestAnimationFrame(animate);
+ const started=performance.now(),g=generation,world=u=>[u%map.n+.5,Math.floor(u/map.n)+.5],from=world(old),to=world(run.u);
+ const facing=[to[0]-from[0],to[1]-from[1]];
+ const animate=now=>{if(g!==generation||mode!=='adventure')return;const p=Math.min(1,(now-started)/270);
+ const ease=p*p*(3-2*p);
+ drawMain(p<1?{position:from.map((v,j)=>v+(to[j]-v)*ease),progress:p,from,facing}:undefined);
+ if(p<1)frame=requestAnimationFrame(animate);else frame=0;};
+ frame=requestAnimationFrame(animate);
 }
 function renderAdventure(){
  $('objective').textContent='Target: '+objectiveLabel()+'. '+(Number.isFinite(target())?'Earn a score by reaching the chest.':'This map has no open route to the chest.');
@@ -121,7 +126,7 @@ function move(to){
   const extra=extraForMove(map,level.goal,before.u,to);
   coach=extra==null?'No route to the chest from here. Try another move.':extra===0?'Good move. This still leaves an optimal route from where you were.':'That move adds '+extra+(level.goal==='bfs'?(extra===1?' extra move.':' extra moves.'):' extra energy.')+' Try another direction next time.';
  }
- run=next;hint=hint[1]===to?hint.slice(1):[];if(hint.length<2)hint=[];
+ run={...next,facing:[to%map.n-before.u%map.n,Math.floor(to/map.n)-Math.floor(before.u/map.n)]};hint=hint[1]===to?hint.slice(1):[];if(hint.length<2)hint=[];
  notice=(run.won?'Treasure found! ':'')+TERRAINS[map.tiles[to]].name+': +'+(run.energy-before.energy)+' energy used.'+(run.earned>before.earned?' Coin collected: +5.':'');
  if(run.won){if(guided){saved.tutorialDone=true;save();}const s=score(run,level.goal,target());if(s>(saved.best[bestKey()]??-1)){saved.best[bestKey()]=s;save();updateOptions();}}
  beep(run.won?700:run.earned>before.earned?530:220);renderAdventure();animateMove(before.u);
@@ -284,7 +289,7 @@ $('duel-play').onclick=()=>{if(timer){stop();return;}if(duelI>=Math.max(results.
 $('duel-step').onclick=()=>{stop();duelI=duelI>=Math.max(results.bfs.events.length,results.dij.events.length)?1:duelI+1;renderDuel();};
 $('duel-show').onclick=()=>{stop();duelI=Infinity;renderDuel();};
 $('sound').onclick=()=>{sound=!sound;$('sound').setAttribute('aria-pressed',sound);$('sound').textContent=sound?'Sound on':'Sound off';beep(417);};
-board.onclick=e=>{const u=pick(board,e,map.n,zoom());if(painting)paint(u);else move(u);};
+board.onclick=e=>{const u=mode==='adventure'&&!painting?pickVoxel(board,e):pick(board,e,map.n,zoom());if(painting)paint(u);else move(u);};
 const dirs={arrowup:[0,-1],w:[0,-1],arrowleft:[-1,0],a:[-1,0],arrowdown:[0,1],s:[0,1],arrowright:[1,0],d:[1,0]};
 window.addEventListener('keydown',e=>{if(mode!=='adventure'||painting||$('rules').open||e.altKey||e.ctrlKey||e.metaKey||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
  const dir=dirs[e.key.toLowerCase()];if(dir){e.preventDefault();shift(...dir);}

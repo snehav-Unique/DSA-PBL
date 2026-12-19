@@ -50,3 +50,5 @@ New players see the rules before starting a 6 × 6 guided quest. Open neighborin
 | Keyed records | Keep personal bests and custom maps by chapter or size on this device. |
 
 Practice shows the extra moves or energy a choice added, comparing it with an optimal route from the previous tile. Equally good choices get the same feedback. Free tutorial cues do not spend coins. Paid practice hints and energy accounting retain their existing rules.
+
+Adventure projects a true 3D voxel scene through a perspective camera without a graphics dependency. The original avatar has a head, arms, legs and alternating step animation with small dust particles; reduced-motion mode skips both effects. The Lab keeps its clearer isometric algorithm overlay.
