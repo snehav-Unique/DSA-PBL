@@ -25,3 +25,12 @@ dialog{max-width:min(34rem,calc(100% - 24px));background:#18291e;color:var(--ink
 #victory{border-color:#ffdc83;background:radial-gradient(ellipse at 100% 0,#4d4830,#1a2b20 64%)}
 #victory h2{font-size:clamp(1.8rem,5vw,2.8rem);color:#ffdf92;margin-bottom:.4rem}
 #victory-close{margin-top:12px;background:transparent}
+.lesson-journal ol{padding-left:1.5rem;max-height:12.5rem;overflow:auto;margin:.45rem 0 .7rem;color:var(--muted)}
+.lesson-journal li{padding:.2rem .3rem}.lesson-journal li.current{color:#eeffcb;background:#364a30;border-radius:4px}
+#learn #explain{block-size:5.7rem;overflow:auto;scrollbar-gutter:stable}
+.lesson-journal ol{block-size:9rem;max-height:none;scrollbar-gutter:stable}
+#classroom-demo{margin-top:8px}
+@media(max-width:520px){#learn #explain{block-size:6.7rem}}
+.legend .coin-icon{background:#ffcb42;border:2px solid #ffe4a2;border-radius:50%;box-shadow:1px 1px #875122}
+.map-wrap canvas:is([data-board-mode=play],[data-board-mode=replay]){touch-action:pan-y;cursor:grab}
+.map-wrap canvas:is([data-board-mode=play],[data-board-mode=replay]):active{cursor:grabbing}

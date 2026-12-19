@@ -16,11 +16,10 @@ Open http://localhost:8000 in your browser. To host it yourself, deploy the cont
 
 ## Demo script
 
-1. In **Learning Lab**, select **Muddy Shortcut** at **n = 8** to load the full teaching map. Try the direct route or the grassy detour. Coins buy hints; energy tracks what you paid to enter terrain. A hint starts at your current tile.
-2. Choose **Learning Lab → BFS**. Step through queue operations. Its least-moves route takes **4 moves, 16 energy**.
-3. Switch to **Dijkstra** on the same map. Its least-energy route takes **6 moves, 6 energy**. The Compare view shows both paths and operation counts.
-4. Open **Bridge Toll Lab**. This small map adds directed tolls. Dijkstra first queues the chest at **9**, then decreases its key to **3**, moving it ahead of the tile at **5**. Ordinary destination-only costs do not naturally produce decrease-key; the toll makes the operation observable.
-5. Open **Custom Map**, pick a brush, and click tiles or use row and column inputs. Test a blocked goal or make a cheap detour. In the Lab, switch between **Paint map** to edit and **Test map** to run BFS or Dijkstra.
+1. Open **Learning Lab**. **Open Grassland** starts at **4 × 4**. Advance through nine short teaching steps, including the start and result. BFS reaches the chest in **6 moves**.
+2. Pick **Muddy Shortcut**, set **n = 8**, then open **Compare**. BFS reaches the chest in **7 moves and 11 energy**. Dijkstra goes around the mud in **9 moves and 9 energy**.
+3. In **Adventure**, play the guided quest or use a practice board. Reach the chest for a score, a next challenge, or a 3D replay.
+4. Optional DSA extension: in the Lab select **Show every operation** for individual queue/heap steps and **Advanced: Bridge Toll Lab** for decrease-key. This is separate from the two main chapters.
 
 ## Implementation
 
@@ -35,7 +34,7 @@ Score starts at 100 on completion, adds coin bonuses, subtracts coins spent on h
 
 ## Guided quest and practice
 
-New players see the rules before starting a 6 × 6 guided quest. Open neighboring tiles glow; the gold tile is a free, shortest-move cue from your current position. After reaching the chest, choose Scout (6 × 6), Explorer (8 × 8), or Pathfinder (10 × 10). Adventure uses grass as the regular ground and at most two special tiles per board: one mud tile and one wall. The full terrain set, Bridge Toll Lab, custom editor, and sizes 4–32 are in the Learning Lab. Switching to Lab or Compare after a run keeps your current practice map until you select a different map or size.
+New players see the rules before starting a 6 × 6 guided quest. Open neighboring tiles glow; the gold tile is a free, shortest-move cue from your current position. After reaching the chest, choose Scout (6 × 6), Explorer (8 × 8), or Pathfinder (10 × 10). Adventure uses grass as the regular ground and at most two special tiles per board: one mud tile and one wall. Only two chapters are shown: Open Grassland and Muddy Shortcut. Larger sizes and the detailed algorithm trace are optional in the Learning Lab. Switching to Lab or Compare after a run keeps your current practice map until you select a different map or size.
 
 ### Data structures used in the implementation
 
@@ -56,3 +55,9 @@ Adventure projects a true 3D voxel scene through a perspective camera without a 
 After a win, **See how the game solves it** starts a 3D replay immediately. Pause or step through it, or switch to the diagram for a more compact algorithm view.
 
 The treasure screen immediately shows the score and offers the next challenge or the animated replay.
+
+The default lesson groups BFS operations into distance waves and Dijkstra operations by equal path cost. A slower autoplay and a plain-English search log help in a viva. **Show every operation** restores individual queue and heap operations and data-structure details.
+
+Open Learning Lab directly for the 4 × 4, 16-tile classroom demo. Explain BFS here first, then resize the grid or replay a larger Adventure board as an extension.
+
+The 3D board can be rotated by dragging or using the Rotate left/right buttons. Rotation changes the camera, not the map or the player's progress.

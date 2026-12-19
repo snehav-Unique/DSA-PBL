@@ -7,10 +7,10 @@ const sub=(a,b)=>a.map((n,i)=>n-b[i]), dot=(a,b)=>a.reduce((r,n,i)=>r+n*b[i],0);
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const unit=v=>{const n=Math.hypot(...v);return v.map(x=>x/n);};
 
-export function camera(width,height,n,zoom=1){
- const target=[n/2,.1,n/2],eye=[n*.96,n*.83,n*1.51],f=unit(sub(target,eye)),right=unit(cross(f,[0,1,0])),up=cross(right,f);
+export function camera(width,height,n,zoom=1,yaw=.427){
+ const target=[n/2,.1,n/2],eye=[n/2+Math.sin(yaw)*n*1.11,n*.83,n/2+Math.cos(yaw)*n*1.11],f=unit(sub(target,eye)),right=unit(cross(f,[0,1,0])),up=cross(right,f);
  const raw=p=>{const d=sub(p,eye), depth=dot(d,f);return [dot(d,right)/depth,-dot(d,up)/depth,depth];};
- const bbox=[[0,0,0],[n,0,0],[n,0,n],[0,0,n],[0,-.55,0],[n,-.55,n]].map(raw);
+ const bbox=[[0,0,0],[n,0,0],[n,0,n],[0,0,n],[0,-.55,0],[n,-.55,0],[0,-.55,n],[n,-.55,n]].map(raw);
  const xs=bbox.map(p=>p[0]),ys=bbox.map(p=>p[1]),lx=Math.min(...xs),hx=Math.max(...xs),ly=Math.min(...ys),hy=Math.max(...ys);
  const scale=Math.min((width-75)/(hx-lx),(height-76)/(hy-ly))*zoom;
  return p=>{const [x,y,d]=raw(p);return [width/2+(x-(hx+lx)/2)*scale,height/2+(y-(hy+ly)/2)*scale+6,d];};
@@ -33,8 +33,8 @@ export function pickVoxel(cv,e){
  return (gridHits.get(cv)??[]).find(({points})=>pointInFace(points,x,y))?.u??null;
 }
 
-export function drawVoxel(cv,map,run,{zoom=1,targets=[],guidedTile,hint=[],walk,trace}={}){
- const c=cv.getContext('2d'),{width,height}=cv,{n,tiles}=map,project=camera(width,height,n,zoom);
+export function drawVoxel(cv,map,run,{zoom=1,targets=[],guidedTile,hint=[],walk,trace,yaw}={}){
+ const c=cv.getContext('2d'),{width,height}=cv,{n,tiles}=map,project=camera(width,height,n,zoom,yaw);
  c.clearRect(0,0,width,height);c.lineJoin='round';
  const shape=(p,fill,stroke,w=1)=>{
   c.beginPath();p.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();
@@ -49,6 +49,15 @@ export function drawVoxel(cv,map,run,{zoom=1,targets=[],guidedTile,hint=[],walk,
    const a=p[0],b=p[1],d=p[2],z=(b[0]-a[0])*(d[1]-b[1])-(b[1]-a[1])*(d[0]-b[0]);
    return i===0||z>0;
   }).sort(([a],[b])=>b.reduce((s,p)=>s+p[2],0)-a.reduce((s,p)=>s+p[2],0)))shape(points,ink,'#101a1a28',.7);
+ };
+ const coin=(col,row)=>{
+  const [x,y]=project([col+.5,.27,row+.5]),[edge]=project([col+.64,.27,row+.5]);
+  const r=Math.max(4,Math.round(Math.abs(edge-x)*1.32));
+  const oct=(a,b,k)=>[[-.5,-1],[.5,-1],[1,-.5],[1,.5],[.5,1],[-.5,1],[-1,.5],[-1,-.5]].map(([i,j])=>[Math.round(x+a+i*r*k),Math.round(y+b+j*r*k)]);
+  shape(oct(2,2,1),'#9c6124','#573c22',1);
+  shape(oct(0,0,1),'#ffc747','#683f1d',1.2);
+  shape(oct(0,0,.64),'#ffdb65','#fff0a0',.85);
+  c.fillStyle='#ae6e25';c.fillRect(Math.round(x-r*.12),Math.round(y-r*.38),Math.max(1,Math.round(r*.24)),Math.max(2,Math.round(r*.76)));
  };
  const [wx,wz]=walk?.position??center(run?.u??map.start,n),near=walk?.facing??run?.facing??[0,1],t=walk?.progress;
  const faceAngle=Math.atan2(-near[0],near[1]);
@@ -97,7 +106,7 @@ export function drawVoxel(cv,map,run,{zoom=1,targets=[],guidedTile,hint=[],walk,
   if(u===map.goal){
    box(x+.24,.01,z+.24,.52,.30,.50,['#e9b75f','#a24e30','#793b27']);box(x+.22,.27,z+.22,.56,.12,.54,['#ffd276','#c9883e','#9a612d']);
    box(x+.458,.16,z+.74,.087,.115,.026,['#fff2a7','#f3cf63','#e5a445']);
-  }else if(remaining.has(u))box(x+.42,.055,z+.42,.16,.21,.10,['#ffe393','#d7982e','#b67821']);
+  }else if(remaining.has(u))coin(x,z);
   if(run&&index===u)hero();
  }
  if(walk&&t<1){
