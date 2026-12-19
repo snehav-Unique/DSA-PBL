@@ -19,3 +19,9 @@ dialog{max-width:min(34rem,calc(100% - 24px));background:#18291e;color:var(--ink
 .map-wrap:has([data-board-mode=play]):before{background-size:24px 24px;opacity:.20}
 .map-wrap:has([data-board-mode=play]) .corner{color:#eff3d5;text-shadow:0 2px #263e2d}
 .arena-hud .eyebrow,.arena-hud .meters strong,.modes b{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.map-wrap:has([data-board-mode=replay]){background:radial-gradient(ellipse at center,#587567,#1c3333 88%)}
+.map-wrap:has([data-board-mode=replay]) canvas{cursor:default}
+#view{scroll-margin-top:12px}
+#victory{border-color:#ffdc83;background:radial-gradient(ellipse at 100% 0,#4d4830,#1a2b20 64%)}
+#victory h2{font-size:clamp(1.8rem,5vw,2.8rem);color:#ffdf92;margin-bottom:.4rem}
+#victory-close{margin-top:12px;background:transparent}

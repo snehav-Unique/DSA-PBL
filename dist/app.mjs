@@ -10,7 +10,7 @@ function save(){try{localStorage.setItem(storageKey,JSON.stringify(saved));}catc
 function element(tag,t,cls){const e=document.createElement(tag);if(t!=null)e.textContent=t;if(cls)e.className=cls;return e;}
 const practiceBoards=new Map([[6,'6 × 6 · Scout'],[8,'8 × 8 · Explorer'],[10,'10 × 10 · Pathfinder']]);
 const fmt=x=>Number.isFinite(x)?String(x):'—', coord=u=>'('+ (Math.floor(u/map.n)+1) +', '+ (u%map.n+1) +')';
-let mode='adventure', algorithm='bfs', level=LEVELS[0], map, run, results={}, times=null, brush='grass', hint=[], notice='', coach='', painting=false,guided=!saved.tutorialDone;
+let mode='adventure', voxelReplay=false, algorithm='bfs', level=LEVELS[0], map, run, results={}, times=null, brush='grass', hint=[], notice='', coach='', painting=false,guided=!saved.tutorialDone;
 const guidedRun=()=>mode==='adventure'&&guided;
 let i=1, duelI=Infinity, timer=0, frame=0, generation=0,sound=false,audio=null,predictionKey='',predictionUsed=new Set();
 const tempo=()=>Math.max(55,800-Number($('speed').value)*71);
@@ -57,7 +57,7 @@ function applyMap(){
 function resetRun(){run=createRun(map);hint=[];notice='';coach='';predictionUsed=new Set();clearPrediction();}
 function clearPrediction(){predictionKey='';$('prediction').replaceChildren();}
 function switchMode(next){
- stop();cancelAnimationFrame(frame);frame=0;mode=next;painting=false;clearPrediction();
+ stop();cancelAnimationFrame(frame);frame=0;mode=next;painting=false;voxelReplay=next==='learn';clearPrediction();
  if(next==='compare')duelI=Infinity;
  if(next==='adventure'){
   if(guided&&(level.id!==LEVELS[0].id||map.n!==6)){$('size').value=6;setLevel(LEVELS[0].id);return;}
@@ -80,7 +80,10 @@ function render(){
  $('paint-mode').setAttribute('aria-pressed',painting);$('walk-mode').setAttribute('aria-pressed',!painting);
  $('editor').hidden=!painting||level.id!=='custom'||mode!=='learn';
  for(const chip of $('legend').children)chip.hidden=Boolean(map.practice)&&!['grass','mud','wall'].includes(chip.dataset.terrain);
- board.dataset.boardMode=painting?'paint':playing?'play':'observe';
+ board.dataset.boardMode=painting?'paint':playing?'play':voxelReplay?'replay':'observe';
+ board.setAttribute('aria-label',mode==='adventure'?'Voxel map. Tap an adjacent tile or use the arrow controls.':'Algorithm replay board.');
+ $('replay-view').hidden=mode!=='learn'||level.id==='custom';
+ $('replay-view').textContent=voxelReplay?'Switch to diagram':'Switch to 3D replay';
  if(mode==='compare'){renderDuel();return;}
  drawMain();
  if(mode==='adventure')renderAdventure();else renderLab();
@@ -90,6 +93,8 @@ function drawMain(walk){
   drawVoxel(board,map,run,{hint,zoom:zoom(),walk,
    targets:!run.won&&(guided||run.trail.length===1)?neighbors(map.n,run.u).filter(u=>passable(map,u)):[],
    guidedTile:guidedRun()&&!run.won?solve(map,'bfs',{trace:false,start:run.u}).route[1]:undefined});
+ }else if(mode==='learn'&&voxelReplay&&!painting&&level.id!=='custom'){
+  drawVoxel(board,map,null,{zoom:zoom(),trace:searchState(results[algorithm].events,i)});
  }else draw(board,map,{trace:mode==='learn'&&!painting?searchState(results[algorithm].events,i):null,zoom:zoom(),edit:painting});
 }
 function animateMove(old){
@@ -130,6 +135,11 @@ function move(to){
  notice=(run.won?'Treasure found! ':'')+TERRAINS[map.tiles[to]].name+': +'+(run.energy-before.energy)+' energy used.'+(run.earned>before.earned?' Coin collected: +5.':'');
  if(run.won){if(guided){saved.tutorialDone=true;save();}const s=score(run,level.goal,target());if(s>(saved.best[bestKey()]??-1)){saved.best[bestKey()]=s;save();updateOptions();}}
  beep(run.won?700:run.earned>before.earned?530:220);renderAdventure();animateMove(before.u);
+ if(run.won){
+  $('victory-score').textContent='Score '+score(run,level.goal,target())+' · '+(run.trail.length-1)+' moves · '+run.energy+' energy used';
+  $('victory-next').textContent=guided?'Choose a practice board':'Next challenge';
+  $('victory').showModal();
+ }
 }
 function shift(dx,dy){
  if(painting||run.won)return;
@@ -277,7 +287,21 @@ $('bridge-lab').onclick=()=>{$('size').value=map.n;setLevel('heap');};
 $('zoom').oninput=()=>{if(mode!=='compare')drawMain();};
 $('restart').onclick=()=>{cancelAnimationFrame(frame);resetRun();render();};
 $('result').onclick=()=>switchMode('compare');
-$('learn-run').onclick=()=>{algorithm=level.goal;i=1;switchMode('learn');$('predict').focus();};
+$('victory-replay').onclick=()=>{$('victory').close();$('learn-run').click();};
+$('victory-next').onclick=()=>{
+ $('victory').close();
+ if(guided){$('practice-next').click();return;}
+ const options=[...practiceLevels],idx=options.indexOf(level.id);
+ if(idx<options.length-1){setLevel(options[idx+1]);return;}
+ const sizes=[...practiceBoards.keys()],i=sizes.indexOf(map.n);
+ $('size').value=sizes[(i+1)%sizes.length];
+ setLevel(options[0]);
+};
+$('learn-run').onclick=()=>{
+ algorithm=level.goal;i=1;switchMode('learn');voxelReplay=true;render();
+ $('view').scrollIntoView({block:'start'});$('play').focus({preventScroll:true});$('play').click();
+};
+$('replay-view').onclick=()=>{voxelReplay=!voxelReplay;render();};
 $('paint-mode').onclick=()=>{painting=true;cancelAnimationFrame(frame);render();};
 $('walk-mode').onclick=()=>{painting=false;render();};
 $('predict').onclick=challenge;
@@ -291,7 +315,7 @@ $('duel-show').onclick=()=>{stop();duelI=Infinity;renderDuel();};
 $('sound').onclick=()=>{sound=!sound;$('sound').setAttribute('aria-pressed',sound);$('sound').textContent=sound?'Sound on':'Sound off';beep(417);};
 board.onclick=e=>{const u=mode==='adventure'&&!painting?pickVoxel(board,e):pick(board,e,map.n,zoom());if(painting)paint(u);else move(u);};
 const dirs={arrowup:[0,-1],w:[0,-1],arrowleft:[-1,0],a:[-1,0],arrowdown:[0,1],s:[0,1],arrowright:[1,0],d:[1,0]};
-window.addEventListener('keydown',e=>{if(mode!=='adventure'||painting||$('rules').open||e.altKey||e.ctrlKey||e.metaKey||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
+window.addEventListener('keydown',e=>{if(mode!=='adventure'||painting||$('rules').open||$('victory').open||e.altKey||e.ctrlKey||e.metaKey||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
  const dir=dirs[e.key.toLowerCase()];if(dir){e.preventDefault();shift(...dir);}
 });
 const brushList=[...Object.entries(TERRAINS).map(([key,value])=>[key,value.name]),['start','Set camp'],['goal','Set chest']];

@@ -33,7 +33,7 @@ export function pickVoxel(cv,e){
  return (gridHits.get(cv)??[]).find(({points})=>pointInFace(points,x,y))?.u??null;
 }
 
-export function drawVoxel(cv,map,run,{zoom=1,targets=[],guidedTile,hint=[],walk}={}){
+export function drawVoxel(cv,map,run,{zoom=1,targets=[],guidedTile,hint=[],walk,trace}={}){
  const c=cv.getContext('2d'),{width,height}=cv,{n,tiles}=map,project=camera(width,height,n,zoom);
  c.clearRect(0,0,width,height);c.lineJoin='round';
  const shape=(p,fill,stroke,w=1)=>{
@@ -50,7 +50,7 @@ export function drawVoxel(cv,map,run,{zoom=1,targets=[],guidedTile,hint=[],walk}
    return i===0||z>0;
   }).sort(([a],[b])=>b.reduce((s,p)=>s+p[2],0)-a.reduce((s,p)=>s+p[2],0)))shape(points,ink,'#101a1a28',.7);
  };
- const [wx,wz]=walk?.position??center(run.u,n),near=walk?.facing??run.facing??[0,1],t=walk?.progress;
+ const [wx,wz]=walk?.position??center(run?.u??map.start,n),near=walk?.facing??run?.facing??[0,1],t=walk?.progress;
  const faceAngle=Math.atan2(-near[0],near[1]);
  const hero=()=>{
   const stride=t==null?0:Math.sin(t*Math.PI*2)*.12,bob=t==null?0:Math.sin(Math.PI*t)*.075;
@@ -70,7 +70,8 @@ export function drawVoxel(cv,map,run,{zoom=1,targets=[],guidedTile,hint=[],walk}
   drawPart(-.18,.68,-.17,.36,.30,.34,head);drawPart(-.185,.93,-.175,.37,.08,.35,hair);
   for(const x of [-.11,.058])drawPart(x,.817,.169,.044,.038,.014,['#253e49','#253e49','#253e49']);
  };
- const specials=new Set(targets), hints=new Set(hint), remaining=new Set(map.coins.filter(u=>!run.collected.has(u)));
+ const specials=new Set(targets), hints=new Set(hint), remaining=new Set(run?map.coins.filter(u=>!run.collected.has(u)):[]);
+ const solved=new Set(trace?.route??[]);
  const tilesByDepth=Array.from({length:n*n},(_,u)=>{const [x,z]=center(u,n);return {u,depth:project([x,0,z])[2]};}).sort((a,b)=>b.depth-a.depth);
  const index=Math.floor(Math.max(0,Math.min(n-.0001,wz)))*n+Math.floor(Math.max(0,Math.min(n-.0001,wx)));
  const hits=[];
@@ -86,13 +87,18 @@ export function drawVoxel(cv,map,run,{zoom=1,targets=[],guidedTile,hint=[],walk}
   if(specials.has(u)||hints.has(u)){
    const gold=u===guidedTile||hints.has(u);world(top(x+.065,.012,z+.065,.87),gold?'#f1bf4788':'#c8f27b35',gold?'#fff0a4':'#d5f891',gold?2.5:1.6);
   }
+  if(trace?.known.has(u)||solved.has(u)){
+   const active=trace.event?.type==='pop'&&trace.event.u===u;
+   const fill=solved.has(u)?'#ffce60ce':active?'#ac87f3d9':trace.settled.has(u)?'#4b9fd196':'#e7bc6799';
+   world(top(x+.03,.017,z+.03,.94),fill,solved.has(u)?'#fff0a0':null,1.8);
+  }
   if(blocked)box(x+.03,0,z+.03,.94,.63,.94,palette);
   if(u===map.start){box(x+.08,0,z+.08,.22,.19,.2,['#dfc98c','#a08b53','#757047']);}
   if(u===map.goal){
    box(x+.24,.01,z+.24,.52,.30,.50,['#e9b75f','#a24e30','#793b27']);box(x+.22,.27,z+.22,.56,.12,.54,['#ffd276','#c9883e','#9a612d']);
    box(x+.458,.16,z+.74,.087,.115,.026,['#fff2a7','#f3cf63','#e5a445']);
   }else if(remaining.has(u))box(x+.42,.055,z+.42,.16,.21,.10,['#ffe393','#d7982e','#b67821']);
-  if(index===u)hero();
+  if(run&&index===u)hero();
  }
  if(walk&&t<1){
   c.save();c.globalAlpha=(1-t)*.78;const [fx,fz]=walk.from;

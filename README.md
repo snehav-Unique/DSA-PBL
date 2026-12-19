@@ -52,3 +52,7 @@ New players see the rules before starting a 6 × 6 guided quest. Open neighborin
 Practice shows the extra moves or energy a choice added, comparing it with an optimal route from the previous tile. Equally good choices get the same feedback. Free tutorial cues do not spend coins. Paid practice hints and energy accounting retain their existing rules.
 
 Adventure projects a true 3D voxel scene through a perspective camera without a graphics dependency. The original avatar has a head, arms, legs and alternating step animation with small dust particles; reduced-motion mode skips both effects. The Lab keeps its clearer isometric algorithm overlay.
+
+After a win, **See how the game solves it** starts a 3D replay immediately. Pause or step through it, or switch to the diagram for a more compact algorithm view.
+
+The treasure screen immediately shows the score and offers the next challenge or the animated replay.
