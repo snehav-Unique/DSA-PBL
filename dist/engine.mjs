@@ -46,6 +46,21 @@ export function makeMap(n,id){
  const coins=neighbors(n,start).concat(neighbors(n,goal)).filter((i,p,a)=>a.indexOf(i)===p&&i!==start&&i!==goal&&tiles[i]==='grass');
  return {n,id,tiles,start,goal,edges,coins};
 }
+// Adventure boards use only grass, plus at most one wall and one mud tile.
+export function makePracticeMap(n,id){
+ const map=makeMap(n,'grassland'), middle=Math.floor(n/2);
+ map.id=id;map.practice=true;
+ if(id==='maze'){
+  map.start=n*middle;map.goal=map.start+n-1;
+  map.tiles[map.start+middle]='wall';
+ } else if(id==='muddy'){
+  map.start=n*middle;map.goal=map.start+n-1;
+  map.tiles[map.start+middle]='mud';map.tiles[map.goal+n]='wall';
+ }
+ map.coins=[...new Set([...neighbors(n,map.start),...neighbors(n,map.goal)])]
+  .filter(u=>u!==map.start&&u!==map.goal&&map.tiles[u]==='grass');
+ return map;
+}
 export function moveCost(map,u,v){return map.edges?.[u+'>'+v]??TERRAINS[map.tiles[v]]?.cost??null;}
 export const passable=(map,u)=>TERRAINS[map.tiles[u]]?.cost!=null;
 
@@ -102,6 +117,15 @@ export function solve(map,mode,{trace=true,start=map.start,goal=map.goal}={}){
  emit('finish',{u:route.length?goal:null,route});
  return {events,stats,route,hops:route.length?route.length-1:Infinity,
   cost:route.length?route.slice(1).reduce((sum,v,i)=>sum+moveCost(map,route[i],v),0):Infinity};
+}
+// Compare this move plus the best remaining route to the best route before moving.
+export function extraForMove(map,mode,from,to){
+ const weight=moveCost(map,from,to);
+ if(weight==null||!neighbors(map.n,from).includes(to))return null;
+ const metric=mode==='bfs'?'hops':'cost';
+ const before=solve(map,mode,{trace:false,start:from})[metric];
+ const after=solve(map,mode,{trace:false,start:to})[metric];
+ return Number.isFinite(before)&&Number.isFinite(after)?Math.max(0,(mode==='bfs'?1:weight)+after-before):null;
 }
 export const HINTS={next:5,bfs:15,dij:20};
 export function createRun(map){return {u:map.start,trail:[map.start],energy:0,coins:100,earned:0,spent:0,collected:new Set(),won:map.start===map.goal};}

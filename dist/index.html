@@ -1,43 +1,43 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#141c17"><meta name="description" content="Play a voxel pathfinding adventure, then step through BFS and Dijkstra with a live queue and heap."><title>Block Routes · Pathfinding Adventure</title><link rel="icon" href="./cube.svg" type="image/svg+xml"><link rel="stylesheet" href="./style.css"></head>
 <body><main>
-<header class="mast"><div class="brand"><img src="./cube.svg" alt="" width="46" height="46"><div><div class="eyebrow">THE PATHFINDING GAME</div><h1>Block Routes</h1></div></div><button id="sound" aria-pressed="false" title="Toggle sound">Sound off</button></header>
-<nav class="modes" aria-label="Game modes">
-<button data-mode="adventure" aria-pressed="true"><span>◆</span><div><b>Adventure</b><small>Make your own path</small></div></button>
-<button data-mode="learn" aria-pressed="false"><span>▤</span><div><b>Learning Lab</b><small>See every operation</small></div></button>
+<header class="mast"><div class="brand"><img src="./cube.svg" alt="" width="46" height="46"><div><div class="eyebrow">THE PATHFINDING GAME</div><h1>Block Routes</h1></div></div><div class="mast-actions flex"><button id="rules-open">How to play</button><button id="sound" aria-pressed="false" title="Toggle sound">Sound off</button></div></header>
+<dialog id="rules" aria-labelledby="rules-title"><form method="dialog"><div class="eyebrow">FIELD GUIDE</div><h2 id="rules-title">Your first treasure hunt</h2><ol><li><strong>Reach the chest.</strong> Tap a glowing neighboring tile, or use the arrow keys or buttons. No diagonal moves.</li><li><strong>Watch your energy.</strong> Grass costs 1; mud costs 5. A wall blocks the way.</li><li><strong>Collect coins.</strong> Coins buy hints, not energy. Your first run gives you free move tips.</li></ol><button class="primary" id="rules-close">Start guided quest</button></form></dialog><nav class="modes" aria-label="Game modes">
+<button data-mode="adventure" aria-pressed="true"><span>◆</span><div><b>Adventure</b><small>Play the quest</small></div></button>
+<button data-mode="learn" aria-pressed="false"><span>▤</span><div><b>Learning Lab</b><small>See how the game solves it</small></div></button>
 <button data-mode="compare" aria-pressed="false"><span>▥</span><div><b>Compare</b><small>Same map, two routes</small></div></button>
 </nav>
-<section class="world-settings" aria-label="Map settings"><label>Chapter <select id="level"></select></label><label>Grid side n <input id="size" type="number" min="4" max="32" step="1" value="8"></label><button id="resize">Apply size</button><span id="world-count"></span></section>
+<section class="world-settings" aria-label="Map settings"><label>Chapter <select id="level"></select></label><label id="arena-select" hidden>Practice board <select id="practice-size"></select></label><span id="tutorial-label">Guided run · 6 × 6</span><details id="grid-control" class="grid-control"><summary>Grid size</summary><div class="flex"><label>Tiles per side <input id="size" type="number" min="4" max="32" step="1" value="8"></label><button id="resize">Apply grid size</button></div></details><span id="world-count"></span></section>
 <section id="view" class="layout">
 <div class="card map-card"><div class="panel-top"><div><div class="eyebrow" id="chapter"></div><h2 id="title"></h2><p id="lesson"></p></div><label class="zoom">Zoom <input id="zoom" type="range" min="65" max="145" value="100"></label></div>
-<div class="map-wrap" id="map-wrap"><canvas id="board" width="1000" height="640" tabindex="0" aria-label="Voxel map. In Adventure use WASD, arrow keys, the move buttons, or click a neighboring tile."></canvas><span class="corner" id="map-label">OVERWORLD</span></div>
-<div id="legend" class="legend" aria-label="Terrain"></div>
+<div id="arena-hud" class="arena-hud"><div><span class="eyebrow">QUEST</span><strong id="quest-goal">Reach the treasure chest</strong></div><div class="meters"><div><strong id="energy">0</strong><small>Energy used</small></div><div><strong id="moves">0</strong><small>Moves</small></div><div><strong id="coins">100</strong><small>Coins</small></div></div></div><div id="build-switch" class="build-switch" hidden><button id="paint-mode" aria-pressed="false">Paint map</button><button id="walk-mode" aria-pressed="true">Test map</button></div><div class="map-wrap" id="map-wrap"><canvas id="board" width="1000" height="640" tabindex="0" aria-label="Voxel map. In Adventure use WASD, arrow keys, the move buttons, or click a neighboring tile."></canvas><span class="corner" id="map-label">OVERWORLD</span></div>
+<div id="arena-controls" class="arena-controls"><p id="move-guide">Tap a glowing neighboring tile, or use the arrow buttons.</p><div id="movement" class="dpad" aria-label="Move player"><button data-dir="0,-1" aria-label="Move north">↑</button><button data-dir="-1,0" aria-label="Move west">←</button><button data-dir="0,1" aria-label="Move south">↓</button><button data-dir="1,0" aria-label="Move east">→</button></div></div><div id="legend" class="legend" aria-label="Terrain"></div>
 <div id="editor" hidden><h3>Map editor</h3><p>Pick a brush, then tap a tile. Row and column controls are an alternative to tapping.</p><div id="brushes" class="flex"></div><form id="paint-form" class="flex"><label>Row <input id="row" type="number" min="1" value="1" required></label><label>Column <input id="col" type="number" min="1" value="1" required></label><button>Paint tile</button><button type="button" id="clear-map">Reset custom map</button></form><p id="edit-status" role="status"></p></div>
 </div>
 <aside class="card side" id="side">
 <section id="adventure">
 <div class="eyebrow">YOUR EXPEDITION</div><h2 id="mission">Reach the chest</h2><p id="objective"></p>
-<div class="meters"><div><strong id="energy">0</strong><small>Energy used</small></div><div><strong id="moves">0</strong><small>Moves</small></div><div><strong id="coins">100</strong><small>Coins</small></div></div>
-<p id="status" role="status"></p>
-<div id="movement" class="dpad" aria-label="Move player"><button data-dir="0,-1" aria-label="Move north">↑</button><button data-dir="-1,0" aria-label="Move west">←</button><button data-dir="0,1" aria-label="Move south">↓</button><button data-dir="1,0" aria-label="Move east">→</button></div>
-<p class="muted">Use WASD, arrow keys, or tap an adjacent tile.</p>
-<h3>Hint shop</h3><p class="muted">Hints start at your current tile. Energy is separate from coins.</p>
-<div class="shop"><button data-hint="next"><span id="next-hint">Next step</span><b>5 coins</b></button><button data-hint="bfs"><span>Reveal route · fewest moves</span><b>15 coins</b></button><button data-hint="dij"><span>Reveal route · lowest energy</span><b>20 coins</b></button></div>
-<div class="flex actions"><button id="restart">Restart run</button><button id="result" class="primary" hidden>Compare my run</button></div>
+
+<p id="status" role="status"></p><p id="move-coach" class="explain" role="status" hidden></p>
+
+
+<h3>Hint shop</h3><p id="hint-note" class="muted">Hints cost coins. Walking uses energy.</p>
+<div class="shop"><button data-hint="next"><span id="next-hint">Show next move</span><b>5 coins</b></button><button data-hint="bfs"><span>Reveal route · fewest moves</span><b>15 coins</b></button><button data-hint="dij"><span>Reveal route · lowest energy</span><b>20 coins</b></button></div>
+<div class="flex actions"><button id="practice-next" class="primary" hidden>Choose a practice board</button><button id="restart">Restart run</button><button id="learn-run" class="primary" hidden>See how the game solves it</button><button id="result" hidden>Compare my run</button></div>
 <div id="result-card" hidden></div>
 </section>
 <section id="learn" hidden>
 <div class="eyebrow">SEARCH CONTROLS</div><h2>Algorithm Lab</h2>
 <div class="switch flex"><button data-algo="bfs" aria-pressed="true">BFS</button><button data-algo="dij" aria-pressed="false">Dijkstra</button><button id="bridge-lab">Bridge Toll Lab</button></div>
 <p id="algo-desc"></p>
-<div class="playback flex"><button id="play" class="primary">Play</button><button id="prev">Back</button><button id="step">Step</button><button id="reset">Reset</button></div>
+<div class="playback flex"><button id="step" class="primary">Next algorithm step</button><button id="play">Auto-play</button><button id="prev">Previous step</button><button id="reset">Restart replay</button></div>
 <label class="speed">Speed <input id="speed" type="range" min="1" max="10" value="6"></label>
 <progress id="progress" value="0" max="1" aria-label="Trace progress"></progress><div id="ticks" class="muted"></div>
 <div id="explain" class="explain"></div>
 <div class="search-legend"><span>🟡 Frontier</span><span>🔵 Explored</span><span>🟣 Active</span><span>🟠 Path</span></div>
 <h3 id="structure-title"></h3><div id="structure"></div>
-<h3>Pseudocode</h3><ol id="pseudo"></ol>
-<div class="prediction"><button id="predict">Predict the next tile</button><div id="prediction" aria-live="polite"></div></div>
+<details class="code-notes"><summary>Show pseudocode</summary><ol id="pseudo"></ol></details>
+<div class="prediction"><button id="predict">Guess the next tile</button><div id="prediction" aria-live="polite"></div></div>
 </section>
 </aside>
 </section>

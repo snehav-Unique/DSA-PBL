@@ -21,11 +21,11 @@ export function searchState(events,k){
  }
  return {event,settled,known,route:event?.type==='finish'?event.route:[]};
 }
-export function draw(cv,map,{trace,run,hint=[],zoom=1,ghost=null,routeColor='#ffc35e',edit=false}={}){
+export function draw(cv,map,{trace,run,hint=[],zoom=1,ghost=null,routeColor='#ffc35e',edit=false,targets=[],guidedTile}={}){
  const c=cv.getContext('2d'),{width,height}=cv,{n,tiles,start,goal}=map,{scale,ys,xy}=geometry(cv,n,zoom);
  c.clearRect(0,0,width,height);c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';
  const poly=(pts,fill,stroke)=>{c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fillStyle=fill;c.fill();if(stroke){c.lineWidth=1;c.strokeStyle=stroke;c.stroke();}};
- const path=new Set(trace?.route??[]),trail=new Set(run?.trail??[]),suggested=new Set(hint), event=trace?.event;
+ const path=new Set(trace?.route??[]),trail=new Set(run?.trail??[]),suggested=new Set(hint), moves=new Set(targets), event=trace?.event;
  const coinSet=new Set(run?map.coins.filter(v=>!run.collected.has(v)):[]);
  const line=(x1,y1,x2,y2,color,w=1)=>{c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.strokeStyle=color;c.lineWidth=w;c.stroke();};
  for(let d=0;d<2*n-1;d++)for(let r=Math.max(0,d-n+1);r<=Math.min(n-1,d);r++){
@@ -36,6 +36,7 @@ export function draw(cv,map,{trace,run,hint=[],zoom=1,ghost=null,routeColor='#ff
   poly([[x-scale,y0],[x,y0+ys],[x,y+ys+H],[x-scale,y+H]],colors[1]);
   poly([[x,y0+ys],[x+scale,y0],[x+scale,y+H],[x,y+ys+H]],colors[2]);
   poly([[x-scale,y0],[x,y0-ys],[x+scale,y0],[x,y0+ys]],t,blocked?'#98a0a356':'#263e37');
+  if(moves.has(u)){c.save();const gold=u===guidedTile;c.shadowColor=gold?'#ffd45c':'#cbff60';c.shadowBlur=gold?23:12;poly([[x-scale*.8,y0],[x,y0-ys*.8],[x+scale*.8,y0],[x,y0+ys*.8]],gold?'#ffbd3985':'#e4ff8950',gold?'#fff1a2':'#eefc9a');c.restore();}
   if(scale>12&&!blocked&&!trace?.known.has(u)&&!path.has(u)){
    const mx=scale*.22,my=ys*.12;
    if(tile==='water'){line(x-2*mx,y0,x-mx*.3,y0+my,'#a2ddf098',1.2);line(x+mx*.2,y0-my,x+mx*1.6,y0,'#c0ecf099',1.3);}
