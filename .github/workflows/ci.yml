@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: JavaScript and API tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      # The application has no npm dependencies or install step.
+      - run: npm run ci
+
+  native-c:
+    name: Native C demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Compile with warnings treated as errors
+        run: gcc -std=c11 -Wall -Wextra -Werror -O2 backend/pathfinder.c backend/demo.c -o "$RUNNER_TEMP/blockquest-c"
+      - name: Verify BFS and Dijkstra demo results
+        run: '"$RUNNER_TEMP/blockquest-c"'

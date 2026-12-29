@@ -27,13 +27,15 @@
 <div id="result-card" hidden></div>
 </section>
 <section id="learn" hidden>
-<div class="eyebrow">SEARCH CONTROLS</div><h2>Algorithm Lab</h2><button id="classroom-demo">Reset to 4 × 4 classroom demo</button>
-<div class="switch flex"><button data-algo="bfs" aria-pressed="true">BFS</button><button data-algo="dij" aria-pressed="false">Dijkstra</button></div>
+<div class="eyebrow">WATCH THE COMPUTER FIND A ROUTE</div><h2>How is the route found?</h2><p id="chapter-context" class="chapter-context"></p><button id="classroom-demo">Start again with the small grass map</button>
+<div class="switch flex"><button data-algo="bfs" aria-pressed="true">BFS · fewest moves</button><button data-algo="dij" aria-pressed="false">Dijkstra · least energy</button></div>
 <p id="algo-desc"></p>
+<div class="flex actions"><button id="mud-demo">Try the mud example · 8 × 8</button><button id="compare-lesson">Compare both routes</button></div>
 <div class="playback flex"><button id="step" class="primary">Next algorithm step</button><button id="play">Auto-play</button><button id="prev">Previous step</button><button id="reset">Restart replay</button></div>
+<p class="keyboard-help">Keyboard: <kbd>→</kbd> next · <kbd>←</kbd> back · <kbd>Space</kbd> play/pause · <kbd>R</kbd> restart. With a button focused, Space activates that button.</p>
 <label class="speed">Speed <input id="speed" type="range" min="1" max="10" value="6"></label>
 <progress id="progress" value="0" max="1" aria-label="Trace progress"></progress><div id="ticks" class="muted"></div>
-<div id="explain" class="explain"></div><section class="lesson-journal" aria-labelledby="journal-title"><h3 id="journal-title">Search log</h3><ol id="lesson-log"></ol><button id="trace-toggle">Show every operation</button></section>
+<div id="explain" class="explain" role="status" aria-live="polite"></div><p id="board-reading" class="board-reading"></p><p id="algorithm-outcome" class="algorithm-outcome"></p><section class="lesson-journal" aria-labelledby="journal-title"><details><summary id="journal-title">Review earlier steps</summary><ol id="lesson-log"></ol></details><button id="trace-toggle">Show every operation</button></section>
 <div class="search-legend"><span>🟡 Frontier</span><span>🔵 Explored</span><span>🟣 Active</span><span>🟠 Path</span></div>
 <section id="trace-details" hidden><button id="bridge-lab">Advanced: Bridge Toll Lab</button><h3 id="structure-title"></h3><div id="structure"></div>
 <details class="code-notes"><summary>Show pseudocode</summary><ol id="pseudo"></ol></details></section>
@@ -45,7 +47,7 @@
 <div class="panel-top"><div><div class="eyebrow">SAME WORLD · TWO OBJECTIVES</div><h2>Compare the routes</h2><p>BFS minimizes moves. Dijkstra minimizes energy. Both start at the same camp and end at the same chest.</p></div></div>
 <div class="duel"><article><h3>BFS <span>FIFO queue</span></h3><canvas id="cmp-bfs" width="640" height="430" aria-label="BFS comparison map"></canvas></article><article><h3>Dijkstra <span>Binary min-heap</span></h3><canvas id="cmp-dij" width="640" height="430" aria-label="Dijkstra comparison map"></canvas></article></div>
 <div class="flex actions"><button id="duel-play" class="primary">Replay both</button><button id="duel-step">Step both</button><button id="duel-show">Show final paths</button><span id="duel-progress" class="muted"></span></div>
-<div id="metrics"></div><p class="muted">Timing is the median per search across 15 batches without animation or trace recording. It can vary by device. Grid vertex and edge counts exclude blocked tiles.</p>
+<div id="metrics"></div><p class="muted">Moves count tile-to-tile steps. Energy adds the cost of each tile entered; the starting camp costs 0. The gold line shows the final route. Checking a tile during search is not a move by the player.</p>
 </section>
 <footer><div>BLOCK ROUTES <span>·</span> Four-way movement <span>·</span> Entering a tile costs energy; camp starts at 0</div><span>Progress saved on this device</span></footer>
 </main><script type="module" src="./app.mjs"></script></body></html>

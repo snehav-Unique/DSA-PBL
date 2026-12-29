@@ -2,7 +2,7 @@ import {LEVELS,HEAP_LEVEL,TERRAINS,makeMap,makePracticeMap,neighbors,passable,so
 import {draw,pick,searchState} from './view.mjs';
 import {drawVoxel,pickVoxel} from './voxel.mjs';
 import {API_VERSION,unpackResult} from './c-solver.mjs';
-import {lessonFrames} from './lesson.mjs';
+import {lessonFrames,explainLesson} from './lesson.mjs';
 const $=id=>document.getElementById(id), $$=sel=>[...document.querySelectorAll(sel)];
 const board=$('board'), modes=$$('[data-mode]'), algos=$$('[data-algo]'), hintBtns=$$('[data-hint]');
 const levelList=[...LEVELS,HEAP_LEVEL], practiceLevels=new Set(['grassland','muddy']), storageKey='block-routes-v2';
@@ -94,7 +94,7 @@ function guidedTile(){
 function resetRun(){run=createRun(map);hint=[];notice='';coach='';predictionUsed=new Set();clearPrediction();}
 function clearPrediction(){predictionKey='';$('prediction').replaceChildren();}
 function switchMode(next){
- stop();cancelAnimationFrame(frame);frame=0;mode=next;painting=false;voxelReplay=next==='learn';clearPrediction();
+ stop();cancelAnimationFrame(frame);frame=0;mode=next;painting=false;voxelReplay=false;clearPrediction();
  if(next==='compare')duelI=Infinity;
  if(next==='adventure'){
   if(guided&&(level.id!==LEVELS[0].id||map.n!==6)){$('size').value=6;setLevel(LEVELS[0].id);return;}
@@ -152,7 +152,7 @@ function renderAdventure(){
  $('energy').textContent=run.energy;$('moves').textContent=run.trail.length-1;$('coins').textContent=run.coins;
  $('next-hint').textContent='Show next move';
  $('quest-goal').textContent=guided?'Guided quest · reach the chest':'Reach the chest · '+objectiveLabel();
- $('move-guide').textContent=run.won?(guided?'Tutorial complete! Try a practice board or watch the algorithm.':'Treasure found! Try the same map in the Learning Lab.'):guided?'Free tip: the gold tile leads toward the chest. Tap it or use the arrow buttons.':'Tap an open tile to move. Drag the board to rotate.';
+ $('move-guide').textContent=run.won?(guided?'Tutorial complete! Try a practice board or watch the algorithm.':'Treasure found! Try the same map in the Learning Lab.'):guided?'Free tip: the gold tile leads toward the chest. Move with arrow keys or WASD, or tap a glowing tile.':'Move with arrow keys or WASD, or tap an open neighboring tile. Drag the board to rotate.';
  $('status').textContent=notice||(run.won?'Chest reached!':'Player at '+coord(run.u)+'. Collect gold coins for hints.');
  for(const b of hintBtns)b.disabled=guided||run.won||run.coins<HINTS[b.dataset.hint];
  $('move-coach').hidden=guided||run.won;
@@ -235,7 +235,7 @@ function stageIndex(r){const pos=r.lesson.findIndex(s=>s.frame>=i);return pos<0?
 function renderLab(){
  const r=results[algorithm],e=r.events[i-1],done=i>=r.events.length;
  for(const b of algos)b.setAttribute('aria-pressed',b.dataset.algo===algorithm);
- $('algo-desc').textContent=algorithm==='bfs'?'Breadth-first search · FIFO queue · O(V + E). Every move counts as 1.':'Dijkstra · indexed binary min-heap · O((V + E) log V). Edge weights must be nonnegative.';
+ $('algo-desc').textContent=algorithm==='bfs'?'BFS asks: which route takes the fewest moves? It checks closer tiles first, using a queue (first in, first out).':'Dijkstra asks: which route uses the least energy? It checks the cheapest total first, using a min-heap.';
  const at=stageIndex(r),stage=r.lesson[at];
  $('progress').max=detailed?r.events.length:r.lesson.length;$('progress').value=detailed?i:at+1;
  $('ticks').textContent=detailed?'Operation '+i+' of '+r.events.length:'Teaching step '+(at+1)+' of '+r.lesson.length;
@@ -246,7 +246,12 @@ function renderLab(){
  $('lesson-log').replaceChildren(...r.lesson.filter(s=>s.frame<=i).map(s=>element('li',story(s),s===stage?'current':'')));
  $('lesson-log').scrollTop=$('lesson-log').scrollHeight;
  $('step').disabled=done;$('prev').disabled=i<=1;
- $('explain').textContent=detailed?pretty(e):story(stage);
+ const explanation=explainLesson(detailed?{...stage,frame:i}:stage,algorithm,r,map.n);
+ $('explain').replaceChildren(element('h3',explanation.title),element('p',detailed?pretty(e):explanation.action),element('p',explanation.why),element('strong',explanation.next));
+ $('board-reading').textContent=explanation.numberLabel+' Yellow = waiting to be checked; blue = already checked; purple = current tile; gold = final route. These colors show the search, not the player walking.';
+ const a=results.bfs,b=results.dij;
+ $('chapter-context').textContent=level.id==='grassland'?'Here, every tile costs 1 energy. Saving moves also saves energy, so both algorithms achieve the same best totals. Try BFS first, then Dijkstra.':level.id==='muddy'?'Here, entering mud costs 5 energy, but still counts as just 1 move. BFS can take the short muddy route; Dijkstra can take more steps to save energy.':'Both algorithms search this same map. BFS optimizes moves; Dijkstra optimizes total energy.';
+ $('algorithm-outcome').textContent=done?'BFS: '+fmt(a.hops)+' moves / '+fmt(a.cost)+' energy. Dijkstra: '+fmt(b.hops)+' moves / '+fmt(b.cost)+' energy. '+(a.cost>b.cost?'Dijkstra saves '+(a.cost-b.cost)+' energy on this map.':a.cost===b.cost?'Both use the same energy on this map.':'Compare their moves and energy separately.'):'The algorithm is exploring possible routes. The gold final route appears only when the search finishes.';
  $('structure-title').textContent=(algorithm==='bfs'?'FIFO queue':'Binary min-heap')+' · '+(e?.front.length??0)+' waiting';
  structure(e?.front??[]);
  const active={init:0,pop:1,skip:2,push:3,decrease:3,finish:4}[e?.type]??0;
@@ -303,7 +308,14 @@ function renderMetrics(){
   for(const [j,v] of (run.won?[x,y,p]:[x,y]).entries())tr.append(element('td',typeof v==='string'?v:fmt(v),highlight&&((j===0&&x<y)||(j===1&&y<x))?'winner':''));
  }
  const wrap=element('div',null,'table-wrap');wrap.append(table);
- $('metrics').replaceChildren(wrap,element('p',verts.length+' vertices · '+edgeCount+' directed edges. '+(a.route.length?'Both routes reach the chest.':'Neither route reaches the chest.'),'muted'));
+ const takeaway=element('div',null,'comparison-takeaway');
+ takeaway.append(element('h3','What does this example prove?'));
+ if(!a.route.length)takeaway.append(element('p','The chest is unreachable. Both algorithms checked the reachable area and found no route.'));
+ else {
+  takeaway.append(element('p','BFS chooses '+a.hops+' moves, costing '+a.cost+' energy. Dijkstra chooses '+b.hops+' moves, costing '+b.cost+' energy.'));
+  takeaway.append(element('strong',a.cost>b.cost?'Taking '+(b.hops-a.hops)+' more moves saves '+(a.cost-b.cost)+' energy. Fewest moves and least energy can be different goals.':'Both achieve the same energy here. On grass, every move costs 1; try the mud example to see why weights matter.'));
+ }
+ $('metrics').replaceChildren(takeaway,wrap,element('p',verts.length+' vertices · '+edgeCount+' directed edges. A tile is a vertex; an allowed move is an edge.','muted'));
 }
 function stop(){clearTimeout(timer);timer=0;$('play').textContent='Auto-play';$('duel-play').textContent='Replay both';}
 function stepOne(amount=1){
@@ -325,11 +337,13 @@ function tick(){
  timer=setTimeout(tick,tempo());
 }
 function openClassroom(){
- mode='learn';voxelReplay=true;detailed=false;painting=false;algorithm='bfs';level=LEVELS[0];
+ mode='learn';voxelReplay=false;detailed=false;painting=false;algorithm='bfs';level=LEVELS[0];
  $('size').value=4;loadMap();
 }
 for(const b of modes)b.onclick=()=>b.dataset.mode==='learn'?openClassroom():switchMode(b.dataset.mode);
 $('classroom-demo').onclick=openClassroom;
+$('mud-demo').onclick=()=>{mode='learn';voxelReplay=false;detailed=false;painting=false;$('size').value=8;setLevel('muddy');algorithm='bfs';i=1;render();};
+$('compare-lesson').onclick=()=>switchMode('compare');
 for(const b of algos)b.onclick=()=>{stop();algorithm=b.dataset.algo;i=1;clearPrediction();render();};
 for(const b of $$('[data-dir]'))b.onclick=()=>shift(...b.dataset.dir.split(',').map(Number));
 for(const b of hintBtns)b.onclick=()=>{
@@ -356,7 +370,7 @@ $('victory-next').onclick=()=>{
 };
 $('learn-run').onclick=()=>{
  algorithm=level.goal;detailed=false;i=1;switchMode('learn');voxelReplay=true;render();
- $('view').scrollIntoView({block:'start'});$('play').focus({preventScroll:true});$('play').click();
+ $('view').scrollIntoView({block:'start'});$('step').focus({preventScroll:true});
 };
 $('replay-view').onclick=()=>{voxelReplay=!voxelReplay;render();};
 $('paint-mode').onclick=()=>{painting=true;cancelAnimationFrame(frame);render();};
@@ -390,8 +404,17 @@ const endCamera=e=>{if(cameraDrag?.id===e.pointerId)cameraDrag=null;};
 board.onpointerup=endCamera;board.onpointercancel=endCamera;board.onlostpointercapture=endCamera;
 board.onclick=e=>{if(ignoreBoardClick){ignoreBoardClick=false;return;}const u=mode==='adventure'&&!painting?pickVoxel(board,e):pick(board,e,map.n,zoom());if(painting)paint(u);else move(u);};
 const dirs={arrowup:[0,-1],w:[0,-1],arrowleft:[-1,0],a:[-1,0],arrowdown:[0,1],s:[0,1],arrowright:[1,0],d:[1,0]};
-window.addEventListener('keydown',e=>{if(mode!=='adventure'||painting||$('rules').open||$('victory').open||e.altKey||e.ctrlKey||e.metaKey||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
- const dir=dirs[e.key.toLowerCase()];if(dir){e.preventDefault();shift(...dir);}
+window.addEventListener('keydown',e=>{
+ if(e.defaultPrevented||e.isComposing||painting||document.querySelector('dialog[open]')||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.target.isContentEditable||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
+ const key=e.key.toLowerCase();
+ if(mode==='adventure'){
+  const dir=dirs[key];if(dir){e.preventDefault();shift(...dir);}
+ }else if(mode==='learn'){
+  // Keep Space's native activation for focused buttons and disclosure controls.
+  if(key===' '&&e.target.closest('button,a,summary,[role="button"]'))return;
+  const action={arrowright:'step',arrowleft:'prev',' ':'play',r:'reset'}[key];
+  if(action){e.preventDefault();if(!e.repeat||action==='step'||action==='prev')$(action).click();}
+ }
 });
 const brushList=[...Object.entries(TERRAINS).map(([key,value])=>[key,value.name]),['start','Set camp'],['goal','Set chest']];
 for(const [key,name] of brushList){

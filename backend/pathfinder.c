@@ -89,10 +89,13 @@ static int edge(int n,int u,int v) {
     return 0;
 }
 /* Expand the FIFO queue. First discovery gives minimum hop count. */
+
 static void run_bfs(int n,int goal) {
     while (head<tail) {
+        // u is the current tile index; d is its distance from the start.
         int u=remove_next(), d=distance[u];
         ++result[4]; settled[u]=1;
+        // Record this visit for the visual replay.
         emit(POP,u,d,-1,-1,-1,0,1);
         if (u==goal) return;
         for (int k=0;k<4;++k) {
@@ -107,6 +110,7 @@ static void run_bfs(int n,int goal) {
 }
 /* Extract the cheapest unsettled vertex and relax its weighted edges. */
 static void run_dijkstra(int n,int goal) {
+    // Continue until the priority queue is empty or the goal is extracted.
     while (tail>0) {
         int u=remove_next(), d=distance[u];
         ++result[4]; settled[u]=1;
@@ -127,21 +131,26 @@ static void run_dijkstra(int n,int goal) {
         }
     }
 }
+/* Entry point: weighted=0 selects BFS; weighted=1 selects Dijkstra. */
 int bq_solve(int n,int start,int goal,int weighted,int trace) {
+    // valid board size
     if (n<4 || n>MAX_SIDE) return 0;
+    // total cells
     int count=n*n;
     if (start<0 || start>=count || goal<0 || goal>=count) return 0;
     for (int i=0;i<4*count;++i) if (weights[i]<0 || weights[i]>100) return 0;
     head=tail=next_sequence=event_count=snapshot_count=snapshot_start=snapshot_size=0;
-    with_trace=trace; use_heap=weighted;
+    with_trace=trace; use_heap=weighted; // Store the caller's algorithm selection.
     for (int i=0;i<RESULT_FIELDS;++i) result[i]=0;
     result[1]=-1; result[2]=-1; /* no path: moves and energy */
+    // Reset search state before checking whether the endpoints are usable.
     for (int i=0;i<count;++i) {
         distance[i]=INF; parent[i]=-1; settled[i]=0; heap_index[i]=-1;
     }
     if (open_tile[start] && open_tile[goal]) {
         distance[start]=0; insert(start);
         emit(INIT,start,0,-1,-1,-1,0,1);
+        //here, use_heap is checked and if it is true it runs dijkstra
         if(use_heap)run_dijkstra(n,goal);else run_bfs(n,goal);
         if(settled[goal]){
             /* Push parent chain to a stack, then read it back in reverse. */

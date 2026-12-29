@@ -33,6 +33,9 @@ neither a native compiler nor a package install.
 
 ## Demo script
 
+See [DEMO.md](DEMO.md) for the presentation walkthrough, keyboard controls,
+backend code pointers, and viva questions.
+
 1. Open **Learning Lab**. **Open Grassland** starts at **4 × 4**. Advance through nine short teaching steps, including the start and result. BFS reaches the chest in **6 moves**.
 2. Pick **Muddy Shortcut**, set **n = 8**, then open **Compare**. BFS reaches the chest in **7 moves and 11 energy**. Dijkstra goes around the mud in **9 moves and 9 energy**.
 3. In **Adventure**, play the guided quest or use a practice board. Reach the chest for a score, a next challenge, or a 3D replay.
