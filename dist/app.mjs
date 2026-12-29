@@ -2,7 +2,7 @@ import {LEVELS,HEAP_LEVEL,TERRAINS,makeMap,makePracticeMap,neighbors,passable,so
 import {draw,pick,searchState} from './view.mjs';
 import {drawVoxel,pickVoxel} from './voxel.mjs';
 import {API_VERSION,unpackResult} from './c-solver.mjs';
-import {lessonFrames,explainLesson} from './lesson.mjs';
+import {lessonFrames,explainLesson,inspectStructures} from './lesson.mjs';
 const $=id=>document.getElementById(id), $$=sel=>[...document.querySelectorAll(sel)];
 const board=$('board'), modes=$$('[data-mode]'), algos=$$('[data-algo]'), hintBtns=$$('[data-hint]');
 const levelList=[...LEVELS,HEAP_LEVEL], practiceLevels=new Set(['grassland','muddy']), storageKey='block-routes-v2';
@@ -205,6 +205,8 @@ const pseudo={
 };
 function pretty(e){
  if(!e)return 'Search ready. Press Next algorithm step to expand from the camp.';
+ if(e.type==='stack-push')return 'Push tile '+coord(e.u)+' onto the path stack. Stack size: '+e.d+'. Follow its parent toward camp.';
+ if(e.type==='stack-pop')return 'Pop tile '+coord(e.u)+' from the top of the stack and append it to the forward route. Stack size: '+e.d+'.';
  if(e.type==='init')return 'Start at '+coord(e.u)+' with '+(algorithm==='bfs'?'depth':'cost')+' 0. Add it to the '+(algorithm==='bfs'?'queue.':'heap.');
  if(e.type==='pop')return (algorithm==='bfs'?'Dequeue ':'Extract minimum ')+coord(e.u)+' at '+(algorithm==='bfs'?'depth ':'cost ')+e.d+'. This tile is now explored.';
  if(e.type==='finish')return e.route.length?'Chest found. Follow the parent pointers backward, then reverse the route using a stack.':'The frontier is empty. No route reaches the chest.';
@@ -225,6 +227,7 @@ function structure(front){
  container.append(element('p','Heap array · '+(front.length>10?'first 10 entries':'level order')+'. The root is minimum; the rest is not sorted.','muted'),a);
 }
 function story(stage){
+ if(stage?.type==='stack')return stage.phase==='push'?'Stack: push the backward parent chain, chest to camp.':'Stack: pop to produce the forward route, camp to chest.';
  if(!stage||stage.type==='ready')return 'Start at camp. '+(algorithm==='bfs'?'BFS explores nearby tiles first.':'Dijkstra explores the cheapest reachable tiles first.');
  if(stage.type==='finish')return stage.reached?'Chest found in '+results[algorithm].hops+' moves. The highlighted route leads from camp to the chest.':'The search ran out of reachable tiles. There is no open path to the chest.';
  const units=algorithm==='bfs'?' move':' energy',label=algorithm==='bfs'?'Wave at ':'Tiles at ';
@@ -254,9 +257,41 @@ function renderLab(){
  $('algorithm-outcome').textContent=done?'BFS: '+fmt(a.hops)+' moves / '+fmt(a.cost)+' energy. Dijkstra: '+fmt(b.hops)+' moves / '+fmt(b.cost)+' energy. '+(a.cost>b.cost?'Dijkstra saves '+(a.cost-b.cost)+' energy on this map.':a.cost===b.cost?'Both use the same energy on this map.':'Compare their moves and energy separately.'):'The algorithm is exploring possible routes. The gold final route appears only when the search finishes.';
  $('structure-title').textContent=(algorithm==='bfs'?'FIFO queue':'Binary min-heap')+' · '+(e?.front.length??0)+' waiting';
  structure(e?.front??[]);
+ renderStructures(r);
  const active={init:0,pop:1,skip:2,push:3,decrease:3,finish:4}[e?.type]??0;
  $('pseudo').replaceChildren(...pseudo[algorithm].map((line,j)=>element('li',line,j===active?'active':'')));
  $('predict').disabled=done;
+}
+
+// Show C's recorded operations, rather than running a second search in JavaScript.
+function renderStructures(r){
+ const state=inspectStructures(r.events,i,map.n*map.n),panel=$('structures-live');
+ panel.replaceChildren();
+ panel.append(element('h3','1. '+(algorithm==='bfs'?'Queue · first in, first out':'Min-heap · lowest energy first')),
+  element('p',algorithm==='bfs'?'C: insert() adds to the back; remove_next() takes from the front.':'C: insert() and sift_up() keep the cheapest tile at the root; remove_next() extracts it.'));
+ const waiting=element('div',null,'queue');
+ waiting.append(...(r.events[i-1]?.front??[]).slice(0,8).map(x=>element('span',coord(x.u)+' : '+x.d)));
+ panel.append(waiting,element('h3','2. Parent array · where did we come from?'));
+ const table=element('table'),head=table.createTHead().insertRow();
+ for(const text of ['Tile (row, col)','Best '+(algorithm==='bfs'?'moves':'energy'),'Parent'])head.append(element('th',text));
+ const body=table.createTBody();
+ for(const [u,cost] of [...state.costs].slice(-8)){
+  const row=body.insertRow();row.append(element('td',coord(u)),element('td',cost),element('td',state.parents.get(u)==null?'Camp':coord(state.parents.get(u))));
+ }
+ panel.append(table,element('p','Up to 8 recently discovered entries. C updates parent[v] whenever it records a better route.','muted'),element('h3','3. Stack · last in, first out'));
+ panel.append(element('p','C: path_stack[stack_size++] pushes; path_stack[--stack_size] pops.'));
+ const stack=element('div',null,'queue');
+ stack.append(...state.stack.slice(-8).map((u,j,items)=>element('span',coord(u)+(j===items.length-1?' ← TOP':''))));
+ panel.append(stack,element('p',state.stack.length?'Stack size: '+state.stack.length+'. Last 8 entries shown, top on the right.':state.route.length?'Stack is empty: all tiles have been popped.':'Stack is empty until the chest is found.'));
+ panel.append(element('p','Route popped so far: '+(state.route.length?state.route.slice(0,10).map(coord).join(' → ')+(state.route.length>10?' …':''):'none yet')),
+  element('h3','4. Bitset · one checked flag per tile'));
+ const event=r.events[i-1],word=Math.floor(Math.max(0,event?.u??0)/32),start=word*32,bits=element('div',null,'bitset-grid');
+ for(let u=start;u<Math.min(start+32,map.n*map.n);u++){
+  const checked=(state.checked[word]>>>(u%32))&1,bit=element('span',checked,'bit '+(checked?'checked':''));
+  bit.title='Tile '+coord(u)+' · '+(checked?'checked':'not checked');bits.append(bit);
+ }
+ panel.append(element('p','Tile IDs '+start+'–'+Math.min(start+31,map.n*map.n-1)+': 1 = checked, 0 = not checked. Hover a bit to identify its tile.'),bits,
+  element('p','C: mark_checked(u) sets a bit; is_checked(u) tests it. Fixed storage: 128 bytes for 1,024 tiles, instead of 4,096 bytes for 32-bit integer flags.'));
 }
 function challenge(){
  stop();

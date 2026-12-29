@@ -31,6 +31,28 @@ Arrow keys or WASD move the player in Adventure.
 
 ## Code to show in a viva
 
+Open **Data structures in action · live C replay** in the Learning Lab.
+Advance to see the parent table and checked bits change. Near the end, a stack
+fills from chest to camp and empties to form the forward route. Choose
+**Show every operation** to step through individual stack pushes and pops.
+
+| Structure | Real job | C functions/arrays |
+| --- | --- | --- |
+| FIFO queue | BFS checks tiles in discovery order | `frontier`, `insert()`, `remove_next()` |
+| Indexed min-heap | Dijkstra extracts the cheapest tile and updates priorities | `heap_index`, `sift_up()`, `exchange()` |
+| Parent array | Remember where the best route came from | `parent[v] = u` |
+| Explicit LIFO stack | Reverse the backward parent chain | `path_stack`, `stack_size` |
+| Bitset | Store checked flags with one bit per tile | `checked`, `mark_checked()`, `is_checked()` |
+
+For the bitset, tile 35 uses word `35 / 32 = 1`, bit `35 % 32 = 3`.
+Setting this bit uses OR; testing it uses a right shift and AND with 1.
+The fixed 1,024-tile capacity uses 128 bytes instead of a 4,096-byte int32 flag array.
+Replay snapshots are separate and use additional memory.
+
+The stack is an array with explicit push/pop operations. It is a data structure
+used after BFS/Dijkstra finish searching, not an additional search algorithm.
+The terminal `backend/demo.c` also prints and checks stack and bitset results.
+
 - `backend/pathfinder.c`: `bq_solve()` initializes state and selects the algorithm.
 - `run_bfs()`: `candidate = d + 1`, FIFO insertion and removal.
 - `run_dijkstra()`: `candidate = d + weight`, relaxation and decrease-key.

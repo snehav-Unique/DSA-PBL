@@ -5,6 +5,7 @@ function json(value,status=200,extra={}) {
  return Response.json(value,{status,headers:{'Cache-Control':'no-store',...extra}});
 }
 export default {
+ // HTTP adapter only: reject bad input, then ask the compiled C engine for both results.
  async fetch(request) {
   if(request.method!=='POST')return json({error:'Use POST.'},405,{Allow:'POST'});
   if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type')??''))
@@ -26,6 +27,7 @@ export default {
    board=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(input));validateBoard(board);
   }catch{return json({error:'Invalid board.'},400);}
   try {
+   // Run synchronously and copy each result before reusing WebAssembly memory.
    return json({engine:'c-wasm',version:API_VERSION,bfs:runCore(board,'bfs'),dij:runCore(board,'dij')});
   }catch{
    return json({error:'The pathfinding engine could not complete this request.'},500);

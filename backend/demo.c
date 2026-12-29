@@ -6,6 +6,8 @@ int32_t *bq_weights(void);
 int32_t *bq_open(void);
 int32_t *bq_route(void);
 int32_t *bq_result(void);
+int32_t *bq_events(void);
+uint32_t *bq_checked(void);
 int bq_solve(int n,int start,int goal,int weighted,int trace);
 
 static int run(int n,int start,int goal,int mud) {
@@ -16,7 +18,8 @@ static int run(int n,int start,int goal,int mud) {
     }
     printf("%dx%d, %s\n",n,n,mud<0?"Open Grassland":"Muddy Shortcut");
     for (int weighted=0;weighted<=1;++weighted) {
-        if(!bq_solve(n,start,goal,weighted,0))return 0;
+        /* trace=1 records the real stack pushes/pops for this terminal demo. */
+        if(!bq_solve(n,start,goal,weighted,1))return 0;
         const int32_t *r=bq_result();
         printf("  %s: %d moves, %d energy, %d tiles processed\n    ",
                weighted?"Dijkstra (min-heap)":"BFS (FIFO queue)",(int)r[1],(int)r[2],(int)r[4]);
@@ -24,6 +27,16 @@ static int run(int n,int start,int goal,int mud) {
             int v=bq_route()[i]; printf("%s(%d,%d)",i?" -> ":"",v/n+1,v%n+1);
         }
         puts("");
+        int pushes=0,pops=0,checked=0;
+        for(int i=0;i<r[7];++i){
+            int type=bq_events()[9*i];
+            if(type==7)++pushes; /* STACK_PUSH */
+            if(type==8)++pops;   /* STACK_POP */
+        }
+        for(int u=0;u<n*n;++u)checked+=(bq_checked()[u/32]>>(u%32))&1u;
+        printf("    Stack: %d pushes, %d pops (LIFO path reconstruction)\n",pushes,pops);
+        printf("    Bitset: %d checked tiles; 128 bytes reserved for 1024 flags\n",checked);
+        if(pushes!=r[0] || pops!=r[0] || checked!=r[4])return 0;
         if(mud<0 && (r[1]!=6 || r[2]!=6))return 0;
         if(mud>=0 && (r[1]!=(weighted?9:7)|| r[2]!=(weighted?9:11)))return 0;
     }

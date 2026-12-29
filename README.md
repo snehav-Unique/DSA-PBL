@@ -81,7 +81,8 @@ New players see the rules before starting a 6 × 6 guided quest. Open neighborin
 | Row-major array and implicit graph | Store terrain and generate four-way edges on demand. |
 | FIFO queue | Expand BFS by distance from the current start; it also computes the tutorial cue. |
 | Indexed binary min-heap | Pick the lowest tentative energy and support decrease-key in Dijkstra. |
-| Distance array, typed parent array, and predecessor stack | Track costs and parents; reconstruct the final route. |
+| Distance array, parent array, and explicit LIFO stack | Track costs and parents; push the backward chain and pop the forward route in C. |
+| C bitset | Store checked-tile flags in 128 bytes for up to 1,024 tiles. |
 | Set | Track picked-up coins, seen predictions, highlighted tiles, and explored tiles. |
 | Map | Store the ordered practice sizes and tentative tile costs shown during replay. |
 | Keyed records | Keep personal bests and custom maps by chapter or size on this device. |

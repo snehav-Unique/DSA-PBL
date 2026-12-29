@@ -48,3 +48,9 @@ dialog{max-width:min(34rem,calc(100% - 24px));background:#18291e;color:var(--ink
 .comparison-takeaway{margin-top:14px;padding:16px;background:#142219;border:1px solid #607752;border-radius:10px}
 .comparison-takeaway strong{display:block;margin-top:8px;color:var(--gold)}
 kbd{font:600 .83em ui-monospace,monospace;padding:2px 5px;border:1px solid var(--edge);border-bottom-width:3px;border-radius:4px;color:var(--ink);background:#142219}
+.structures-panel{margin:14px 0;padding:12px;border:1px solid var(--edge);border-radius:8px;background:#142219}
+.structures-panel summary{cursor:pointer;font-weight:700;color:var(--lime)}
+.structures-panel table{font-size:.82rem}.structures-panel th,.structures-panel td{padding:5px}
+.bitset-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+.bit{padding:3px;text-align:center;background:#243428;border:1px solid var(--edge);border-radius:3px;font-family:monospace}
+.bit.checked{background:#285577;color:#fff;border-color:#7abce7}

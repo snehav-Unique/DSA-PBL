@@ -33,6 +33,7 @@
 <div class="flex actions"><button id="mud-demo">Try the mud example · 8 × 8</button><button id="compare-lesson">Compare both routes</button></div>
 <div class="playback flex"><button id="step" class="primary">Next algorithm step</button><button id="play">Auto-play</button><button id="prev">Previous step</button><button id="reset">Restart replay</button></div>
 <p class="keyboard-help">Keyboard: <kbd>→</kbd> next · <kbd>←</kbd> back · <kbd>Space</kbd> play/pause · <kbd>R</kbd> restart. With a button focused, Space activates that button.</p>
+<details class="structures-panel"><summary>Data structures in action · live C replay</summary><p>Queue/heap chooses what to check. Parent links remember the route. The stack turns it forward. The bitset remembers which tiles are checked.</p><div id="structures-live"></div></details>
 <label class="speed">Speed <input id="speed" type="range" min="1" max="10" value="6"></label>
 <progress id="progress" value="0" max="1" aria-label="Trace progress"></progress><div id="ticks" class="muted"></div>
 <div id="explain" class="explain" role="status" aria-live="polite"></div><p id="board-reading" class="board-reading"></p><p id="algorithm-outcome" class="algorithm-outcome"></p><section class="lesson-journal" aria-labelledby="journal-title"><details><summary id="journal-title">Review earlier steps</summary><ol id="lesson-log"></ol></details><button id="trace-toggle">Show every operation</button></section>
