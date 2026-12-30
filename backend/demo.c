@@ -10,6 +10,7 @@ int32_t *bq_events(void);
 uint32_t *bq_checked(void);
 int bq_solve(int n,int start,int goal,int weighted,int trace);
 
+/* Build a sample board, run both algorithms, and verify routes, stack, and bitset. */
 static int run(int n,int start,int goal,int mud) {
     for (int u=0;u<n*n;++u) {
         int cell[4]={u%n<n-1?u+1:-1,u/n<n-1?u+n:-1,u%n>0?u-1:-1,u/n>0?u-n:-1};
@@ -42,4 +43,5 @@ static int run(int n,int start,int goal,int mud) {
     }
     return 1;
 }
+/* Run the grass and mud examples; exit with 0 only if both pass. */
 int main(void) { return run(4,0,15,-1)&&run(8,32,39,36)?0:1; }

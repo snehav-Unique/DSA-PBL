@@ -28,17 +28,24 @@ static int head, tail, next_sequence, event_count, snapshot_count, snapshot_star
  * For BFS, head and tail mark the front and end of the queue. */
 static int with_trace, use_heap;
 
-/* These getters let the JS adapter read/write C memory through WebAssembly. */
+/* Expose the four outgoing edge costs per tile to the JS adapter. */
 int32_t *bq_weights(void) { return weights; }
+/* Expose flags indicating which tiles can be entered. */
 int32_t *bq_open(void) { return open_tile; }
+/* Expose the completed route, ordered from camp to chest. */
 int32_t *bq_route(void) { return route; }
+/* Expose route totals and search operation counts. */
 int32_t *bq_result(void) { return result; }
+/* Expose the recorded operations used by the teaching replay. */
 int32_t *bq_events(void) { return events; }
+/* Expose saved queue/heap states referenced by replay events. */
 uint32_t *bq_snapshots(void) { return snapshots; }
+/* Expose the final checked-tile bitset. */
 uint32_t *bq_checked(void) { return checked; }
 
-/* Tile u lives in word u/32, at bit position u%32. */
+/* Test tile u's checked flag: word u/32, bit u%32. */
 static int is_checked(int u) { return (checked[u/32] >> (u%32)) & 1u; }
+/* Set tile u's flag without changing the other bits in its word. */
 static void mark_checked(int u) { checked[u/32] |= UINT32_C(1) << (u%32); }
 
 /* Heap priority: cheaper cost first; earlier insertion breaks equal-cost ties. */
@@ -46,19 +53,17 @@ static int precedes(int u, int v) {
     return distance[u] < distance[v] ||
            (distance[u] == distance[v] && sequence[u] < sequence[v]);
 }
-/* Swap heap entries and update the index used for fast decrease-key. */
+/* Swap heap positions a and b; keep each tile's heap_index in sync. */
 static void exchange(int a, int b) {
-    /* a and b are heap positions; u and v are the tile IDs stored there. */
     int u=frontier[a], v=frontier[b];
     frontier[a]=v; frontier[b]=u;
     heap_index[u]=b; heap_index[v]=a;
 }
-/* A cheaper entry moves toward the root until heap order is restored. */
+/* Move heap entry i upward until its parent has equal or better priority. */
 static void sift_up(int i) {
     while (i>0) {
         /* Array representation of a binary tree: parent of i is (i-1)/2. */
         int p=(i-1)/2;
-        /* Stop if this tile no longer has priority over its parent. */
         if (!precedes(frontier[i],frontier[p])) break;
         exchange(i,p); i=p;
     }
@@ -66,7 +71,6 @@ static void sift_up(int i) {
 /* BFS appends to a queue; Dijkstra appends and repairs its min-heap. */
 static void insert(int u) {
     sequence[u]=next_sequence++;
-    /* Append at the next free position, then move upward if needed. */
     frontier[tail]=u;
     if (use_heap) { heap_index[u]=tail; sift_up(tail); }
     ++tail;
@@ -78,7 +82,6 @@ static int remove_next(void) {
     if (!use_heap) return frontier[head++]; /* FIFO dequeue */
     /* Only the root is guaranteed cheapest; the heap is not fully sorted. */
     int u=frontier[0]; /* extract-min */
-    /* -1 means this tile is no longer waiting inside the heap. */
     heap_index[u]=-1;
     --tail;
     if (tail>0) {
@@ -118,18 +121,16 @@ static int neighbor(int n,int u,int direction) {
         default: return u/n>0 ? u-n : -1;
     }
 }
+/* Look up the energy cost of an adjacent move; 0 means no usable edge. */
 static int edge(int n,int u,int v) {
     for (int k=0;k<4;++k) if (neighbor(n,u,k)==v) return weights[4*u+k];
     return 0;
 }
-/* Expand the FIFO queue. First discovery gives minimum hop count. */
-
+/* Find the fewest moves using a FIFO queue; first discovery fixes a tile's distance. */
 static void run_bfs(int n,int goal) {
     while (head<tail) {
-        // u is the current tile index; d is its distance from the start.
         int u=remove_next(), d=distance[u];
         ++result[4]; mark_checked(u);
-        // Record this visit for the visual replay.
         emit(POP,u,d,-1,-1,-1,0,1);
         if (u==goal) return;
         for (int k=0;k<4;++k) {
@@ -143,64 +144,55 @@ static void run_bfs(int n,int goal) {
         }
     }
 }
-/* Extract the cheapest unsettled vertex and relax its weighted edges. */
+/* Find the least energy: extract the heap minimum, then improve neighbor costs. */
 static void run_dijkstra(int n,int goal) {
-    // Continue until the priority queue is empty or the goal is extracted.
     while (tail>0) {
         /* u = cheapest waiting tile; d = total energy from camp to u. */
         int u=remove_next(), d=distance[u];
         /* With positive edge costs, an extracted tile's minimum cost is final. */
         ++result[4]; mark_checked(u);
-        /* emit() records the replay; it does not choose or change the route. */
         emit(POP,u,d,-1,-1,-1,0,1);
         /* Stop when the chest is EXTRACTED, not when first discovered. */
         if (u==goal) return;
-        /* Try east, south, west, north in that order. */
         for (int k=0;k<4;++k) {
             int v=neighbor(n,u,k), weight=weights[4*u+k];
             /* Skip out-of-bounds tiles, walls, finalized tiles, and blocked edges. */
             if (v<0 || !open_tile[v] || is_checked(v) || !weight) continue;
-            /* Relaxation: replace a known route only when this one is cheaper. */
-            /* Example: reaching u costs 2, entering mud costs 5 => candidate 7. */
+            /* Relaxation: cost to u + edge cost; keep only a cheaper route to v. */
             int old=distance[v], candidate=d+weight;
-            /* Equal or higher cost gives no improvement: retain the old parent. */
             if (candidate>=old) { emit(SKIP,u,d,v,old,candidate,weight,0); continue; }
-            /* Remember the improved total and the tile we came from. */
+            /* Save the better cost and predecessor for path reconstruction. */
             distance[v]=candidate; parent[v]=u;
             if (old==INF) {
                 /* First discovery: create a new heap entry for this tile. */
                 insert(v); emit(PUSH,u,d,v,-1,candidate,weight,1);
             } else {
-                /* Decrease-key: v is already waiting, but now has a cheaper cost.
-                 * Its position is known; move it up without inserting a duplicate.
-                 * Bridge Toll Lab demonstrates this case; mud boards may not. */
+                /* Decrease-key: move the existing entry up; do not add a duplicate. */
                 sift_up(heap_index[v]); ++result[5];
                 emit(DECREASE,u,d,v,old,candidate,weight,1);
             }
         }
     }
 }
-/* Entry point: weighted=0 selects BFS; weighted=1 selects Dijkstra. */
+/* Validate/reset the board, run BFS (weighted=0) or Dijkstra (weighted=1),
+ * then rebuild the route. Return 0 for invalid input, 1 for a completed search. */
 int bq_solve(int n,int start,int goal,int weighted,int trace) {
-    // valid board size
     if (n<4 || n>MAX_SIDE) return 0;
-    // total cells
     int count=n*n;
     if (start<0 || start>=count || goal<0 || goal>=count) return 0;
     for (int i=0;i<4*count;++i) if (weights[i]<0 || weights[i]>100) return 0;
     head=tail=next_sequence=event_count=snapshot_count=snapshot_start=snapshot_size=stack_size=0;
     for (int i=0;i<MAX_VERTICES/32;++i) checked[i]=0;
-    with_trace=trace; use_heap=weighted; // Store the caller's algorithm selection.
+    with_trace=trace; use_heap=weighted;
     for (int i=0;i<RESULT_FIELDS;++i) result[i]=0;
     result[1]=-1; result[2]=-1; /* no path: moves and energy */
-    // Reset search state before checking whether the endpoints are usable.
+    /* Start every tile as undiscovered, with no parent or heap position. */
     for (int i=0;i<count;++i) {
         distance[i]=INF; parent[i]=-1; heap_index[i]=-1;
     }
     if (open_tile[start] && open_tile[goal]) {
         distance[start]=0; insert(start);
         emit(INIT,start,0,-1,-1,-1,0,1);
-        //here, use_heap is checked and if it is true it runs dijkstra
         if(use_heap)run_dijkstra(n,goal);else run_bfs(n,goal);
         if(is_checked(goal)){
             /* Push chest first, then each parent, ending with camp on top. */
